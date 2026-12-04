@@ -315,21 +315,15 @@ function renderDownloadsTray() {
     "downloadsPopoverStatus", "downloadsPopoverList", "downloadsPopover",
   ].map(el);
   if (!anchor || !btn || !popList) return;
-
   const items = collectDownloadTrayItems();
-  const active = items.filter((i) => i.kind === "active");
-  const errors = items.filter((i) => i.kind === "error");
-  const done = items.filter((i) => i.kind === "done");
+  const active = items.filter((i) => i.kind === "active"), errors = items.filter((i) => i.kind === "error"), done = items.filter((i) => i.kind === "done");
   const popOpen = pop && !pop.classList.contains("hidden");
-  if (!items.length && !popOpen) { anchor.classList.add("hidden"); return; }
+  if (!items.length && !popOpen) return anchor.classList.add("hidden");
   anchor.classList.remove("hidden");
-
   btn.classList.toggle("is-active", active.length > 0);
   btn.classList.toggle("is-error", !active.length && errors.length > 0);
   btn.classList.toggle("is-done", !active.length && !errors.length && done.length > 0);
-
-  let ringFraction = 0;
-  let triggerText = "";
+  let ringFraction = 0, triggerText = "";
   if (active.length) {
     let totalBytes = 0, doneBytes = 0, pctSum = 0, pctCount = 0;
     for (const { progress: p } of active) {
@@ -343,7 +337,6 @@ function renderDownloadsTray() {
       : (active.length > 1 ? `${active.length} downloading` : "Downloading");
   } else if (errors.length) { ringFraction = 1; triggerText = "Failed"; }
   else if (done.length) { ringFraction = 1; triggerText = "Ready"; }
-
   if (ring) {
     ring.style.strokeDasharray = DL_RING_CIRCUMFERENCE.toFixed(2);
     ring.style.strokeDashoffset = (DL_RING_CIRCUMFERENCE * (1 - ringFraction)).toFixed(2);
@@ -351,22 +344,16 @@ function renderDownloadsTray() {
   if (label) label.textContent = triggerText;
   if (popStatus) popStatus.textContent = active.length ? `${active.length} active` : items.length ? "Finished" : "Idle";
   if (!items.length) { popList.innerHTML = `<div class="profile-empty-note">No active downloads.</div>`; return; }
-
   reconcileKeyedRows(popList, items, {
     idAttr: "data-dl-row-id", sigAttr: "data-dl-row-sig",
-    getId: (it) => it.id,
-    getSig: (it) => `${it.id}|${it.kind}|${Boolean(it.canCancel)}|${it.error || ""}`,
-    patchRow: (rowEl, it) => {
-      if (it.kind === "active") patchDownloadProgressBarEl(rowEl.querySelector(".dl-item-progress"), it.progress, it.detail);
-    },
+    getId: (it) => it.id, getSig: (it) => `${it.id}|${it.kind}|${Boolean(it.canCancel)}|${it.error || ""}`,
+    patchRow: (rowEl, it) => { if (it.kind === "active") patchDownloadProgressBarEl(rowEl.querySelector(".dl-item-progress"), it.progress, it.detail); },
     renderRowHtml: (it, sig) => {
       const id = escapeHtml(it.id);
       let actionsHtml = `<span class="dl-item-state is-ok">Ready</span><button type="button" class="btn-inline-cancel" data-dl-dismiss="${id}">Clear</button>`;
       let extraHtml = "";
       if (it.kind === "active") {
-        actionsHtml = it.canCancel
-          ? `<button type="button" class="btn-inline-cancel" data-dl-cancel="${id}">Cancel</button>`
-          : `<span class="dl-item-state">${it.id === "__asr_startup__" ? "Automatic" : "Finalizing…"}</span>`;
+        actionsHtml = it.canCancel ? `<button type="button" class="btn-inline-cancel" data-dl-cancel="${id}">Cancel</button>` : `<span class="dl-item-state">${it.id === "__asr_startup__" ? "Automatic" : "Finalizing…"}</span>`;
         extraHtml = `<div class="dl-item-progress">${renderDownloadProgressBarHtml(it.progress, it.detail)}</div>`;
       } else if (it.kind === "error") {
         actionsHtml = `<button type="button" class="btn-inline-retry" data-dl-retry="${id}">Retry</button><button type="button" class="btn-inline-cancel" data-dl-dismiss="${id}">Dismiss</button>`;
@@ -379,18 +366,13 @@ function renderDownloadsTray() {
 
 function applyAddonsLiveUpdate(addons, tts = null, profile = null, { packId = null, event = null } = {}) {
   if (!addons) return;
-  const accepted = profileAddons
-    ? profileAddons.applyStatusSnapshot(profile ? { addons, tts, profile } : tts ? { addons, tts } : { addons })
-    : true;
-  if (accepted === false) return;
-
+  const snap = profile ? { addons, tts, profile } : tts ? { addons, tts } : { addons };
+  if (profileAddons && profileAddons.applyStatusSnapshot(snap) === false) return;
   const nextInstalling = new Set();
   for (const pk of addons.packs || []) {
     const name = pk.name || pk.id;
-    if (pk.state === "installing") {
-      nextInstalling.add(pk.id);
-      recentDownloads.delete(pk.id);
-    } else if (prevInstallingPackIds.has(pk.id) || (packId === pk.id && ["installed", "error", "cancelled"].includes(event))) {
+    if (pk.state === "installing") { nextInstalling.add(pk.id); recentDownloads.delete(pk.id); }
+    else if (prevInstallingPackIds.has(pk.id) || (packId === pk.id && ["installed", "error", "cancelled"].includes(event))) {
       if (pk.state === "installed") {
         recentDownloads.set(pk.id, { id: pk.id, name, status: "installed", error: "", updatedAt: Date.now() });
         showToast(`${name} is ready.`, 3200);
@@ -399,10 +381,7 @@ function applyAddonsLiveUpdate(addons, tts = null, profile = null, { packId = nu
         const err = pk.error || "Download failed — please retry.";
         recentDownloads.set(pk.id, { id: pk.id, name, status: "error", error: err, updatedAt: Date.now() });
         showToast(pk.error || `${name} failed to download.`, 4500);
-      } else if (event === "cancelled") {
-        recentDownloads.delete(pk.id);
-        showToast(`${name} download cancelled.`, 2400);
-      }
+      } else if (event === "cancelled") { recentDownloads.delete(pk.id); showToast(`${name} download cancelled.`, 2400); }
     }
   }
   prevInstallingPackIds.clear();
@@ -512,25 +491,19 @@ function sendBinaryPcm(channelId, pcmArrayBuffer) {
 function handleServerMessage(msg) {
   if (msg.asr) { state.asr = msg.asr; renderAsrBadge(); renderDownloadsTray(); }
   if (msg.diarizer) state.diarizer = msg.diarizer;
-  if (msg.type === "addons_status") {
-    applyAddonsLiveUpdate(msg.addons, msg.tts || null, msg.profile || null, { packId: msg.pack_id || null, event: msg.event || null });
-    return;
-  }
+  if (msg.type === "addons_status") return applyAddonsLiveUpdate(msg.addons, msg.tts || null, msg.profile || null, { packId: msg.pack_id || null, event: msg.event || null });
   if (msg.addons) applyAddonsLiveUpdate(msg.addons, msg.tts || null, msg.profile || null, {});
-
   if (msg.type === "transition_rejected" || msg.type === "error" || msg.type === "capture_error") {
     state.pendingNewSession = false;
     rollbackOptimisticState();
     if (msg.type === "capture_error") {
       if (state.captureState === "streaming" || state.captureState === "starting") stopCaptureSession({ flush: false });
       if (!(state.session?.utterances || []).length) { state.forceWorkspace = false; renderWorkspaceMode(); }
-      showToast(msg.message || "Capture failed to start.", 4500);
-    } else {
-      showToast(msg.remediation || msg.message || (msg.type === "error" ? "Something went wrong." : "That isn't available right now."));
+      return showToast(msg.message || "Capture failed to start.", 4500);
     }
-    return;
+    return showToast(msg.remediation || msg.message || (msg.type === "error" ? "Something went wrong." : "That isn't available right now."));
   }
-  if (msg.type === "manual_speaker") { state.manualSpeaker = msg.manual_speaker; renderSpeakerToggle(); return; }
+  if (msg.type === "manual_speaker") { state.manualSpeaker = msg.manual_speaker; return renderSpeakerToggle(); }
   if (msg.type === "dive_deeper_loading") {
     const qa = (state.session?.qa_groups_resolved || []).find((q) => q.id === msg.qa_id);
     if (qa) { qa.probe_state = "loading"; renderQAList(); renderProbesPanel(); }
@@ -547,8 +520,7 @@ function handleServerMessage(msg) {
       saveOptimisticBackup();
       sm.jobs.regroup = "running";
       sm.session.allowed_events = sm.session.allowed_events.filter((e) => !["force_new_card", "split_card", "merge_card", "regroup_cards"].includes(e));
-      renderPhaseAndControls();
-      renderQAList();
+      renderPhaseAndControls(); renderQAList();
     }
     return;
   }
@@ -559,72 +531,44 @@ function handleServerMessage(msg) {
       state.session.state_machines.jobs.calibration = "running";
       state.session.state_machines.session.phase = "calibrating";
       state.editingSelfRating = false;
-      renderPhaseAndControls();
-      renderCalibrationPanel();
+      renderPhaseAndControls(); renderCalibrationPanel();
     }
-    activateRightTab("calibration");
-    return;
+    return activateRightTab("calibration");
   }
   if (msg.type === "calibration_delta") {
-    if (!state.session || (msg.session_id && msg.session_id !== state.session.id)) return;
-    if (typeof msg.delta !== "string" || !msg.delta) return;
+    if (!state.session || (msg.session_id && msg.session_id !== state.session.id) || typeof msg.delta !== "string" || !msg.delta) return;
     state.streamingCalibrationMd += msg.delta;
-    if (!state.calibrationStreamRaf) {
-      state.calibrationStreamRaf = requestAnimationFrame(() => { state.calibrationStreamRaf = null; renderCalibrationPanel(); });
-    }
+    if (!state.calibrationStreamRaf) state.calibrationStreamRaf = requestAnimationFrame(() => { state.calibrationStreamRaf = null; renderCalibrationPanel(); });
     return;
   }
   if (msg.type === "calibration_ready") {
-    state.optimisticBackup = null;
-    clearCalibStream();
+    state.optimisticBackup = null; clearCalibStream();
     if (state.session) state.session.calibration_markdown = msg.markdown;
     state.editingSelfRating = false;
-    renderCalibrationPanel();
-    return;
+    return renderCalibrationPanel();
   }
-  if (msg.type === "utterance_draft") { applyUtteranceDraftPatch(msg); return; }
+  if (msg.type === "utterance_draft") return applyUtteranceDraftPatch(msg);
   if (msg.type !== "session_state") return;
-
   state.optimisticBackup = null;
-  const prevSelected = state.selectedQaId;
-  const prevSessionId = state.session?.id;
+  const prevSelected = state.selectedQaId, prevSessionId = state.session?.id;
   state.session = msg.session;
   if (prevSessionId && msg.session.id !== prevSessionId) clearCalibStream();
   if (msg.manual_speaker) state.manualSpeaker = msg.manual_speaker;
-  if (msg.session_ended && state.captureState === "stopping") {
-    clearTimeout(state.stopFallbackTimer);
-    state.stopFallbackTimer = null;
-    setCaptureState("idle");
-  }
+  if (msg.session_ended && state.captureState === "stopping") { clearTimeout(state.stopFallbackTimer); state.stopFallbackTimer = null; setCaptureState("idle"); }
   if (state.pendingNewSession && prevSessionId && msg.session.id !== prevSessionId) {
-    state.pendingNewSession = false;
-    state.askedProbes.clear();
-    state.editingSelfRating = false;
-    state.forceWorkspace = false;
+    state.pendingNewSession = false; state.askedProbes.clear(); state.editingSelfRating = false; state.forceWorkspace = false;
   }
   if (state.captureState !== "streaming" && typeof msg.session.live_elapsed_ms === "number") {
-    state.baseElapsedMs = msg.session.live_elapsed_ms;
-    renderTimerPill(state.baseElapsedMs / 1000);
+    state.baseElapsedMs = msg.session.live_elapsed_ms; renderTimerPill(state.baseElapsedMs / 1000);
   }
   const qas = state.session.qa_groups_resolved || [];
   if (msg.opened_new_qa && msg.latest_qa_id) state.selectedQaId = msg.latest_qa_id;
   else if (!prevSelected || !qas.some((q) => q.id === prevSelected)) state.selectedQaId = qas.length ? qas[qas.length - 1].id : null;
-
   if (msg.session_ended && !state.pendingNewSession && qas.length) activateRightTab("calibration");
   if (msg.regrouped) showToast("Cards regrouped.", 2600);
-  if (msg.roles_auto_swapped) {
-    const why = msg.roles_auto_swapped_rationale ? ` (${msg.roles_auto_swapped_rationale})` : "";
-    showToast(`Speakers were the wrong way round, so they were swapped${why}.`, 5500);
-  } else if (msg.roles_swapped) showToast("Speakers swapped.", 2600);
-
-  syncConfigInputsFromSession();
-  renderWorkspaceMode();
-  renderPhaseAndControls();
-  renderQAList();
-  renderProbesPanel();
-  renderCalibrationPanel();
-  renderMetricsBar();
-  renderSpeakerToggle();
+  if (msg.roles_auto_swapped) showToast(`Speakers were the wrong way round, so they were swapped${msg.roles_auto_swapped_rationale ? ` (${msg.roles_auto_swapped_rationale})` : ""}.`, 5500);
+  else if (msg.roles_swapped) showToast("Speakers swapped.", 2600);
+  syncConfigInputsFromSession(); renderWorkspaceMode(); renderPhaseAndControls(); renderQAList(); renderProbesPanel(); renderCalibrationPanel(); renderMetricsBar(); renderSpeakerToggle();
 }
 
 function upsertById(arr, item) {
@@ -1217,53 +1161,36 @@ function _computeUtterancesSig(utts, { q, activeCite, canSplitAny, reviewsByUttI
 }
 
 function renderQAList() {
-  const container = el("qaList");
-  const session = state.session;
+  const container = el("qaList"), session = state.session;
   if (!session) return;
-
-  const qas = session.qa_groups_resolved || [];
-  const warmup = session.warmup_resolved || [];
-  const allowed = allowedEventsSet();
-  const canSplitAny = allowed.has("split_card");
-  const canMergeAny = allowed.has("merge_card");
-  const completed = isSessionCompleted();
-  const q = state.searchQuery.trim();
-  const activeCite = state.activeCitationUttId || "";
-
-  let reviewsByUttId = null;
-  if (session.pending_reviews?.length) {
-    reviewsByUttId = new Map();
-    for (const r of session.pending_reviews) {
-      if (!reviewsByUttId.has(r.utterance_id)) reviewsByUttId.set(r.utterance_id, []);
-      reviewsByUttId.get(r.utterance_id).push(r.id);
-    }
+  const qas = session.qa_groups_resolved || [], warmup = session.warmup_resolved || [];
+  const allowed = allowedEventsSet(), canSplitAny = allowed.has("split_card"), canMergeAny = allowed.has("merge_card");
+  const completed = isSessionCompleted(), q = state.searchQuery.trim(), activeCite = state.activeCitationUttId || "";
+  const reviewsByUttId = session.pending_reviews?.length ? new Map() : null;
+  for (const r of session.pending_reviews || []) {
+    if (!reviewsByUttId.has(r.utterance_id)) reviewsByUttId.set(r.utterance_id, []);
+    reviewsByUttId.get(r.utterance_id).push(r.id);
   }
-
   renderPhaseNavStrip(qas);
-
+  const sigArgs = (split) => ({ q, activeCite, canSplitAny: split, reviewsByUttId });
+  const patchList = (cardEl, sel, utts, opts) => {
+    const uSig = _computeUtterancesSig(utts, sigArgs(Boolean(opts?.canSplitAny)));
+    if (cardEl._uttSig !== uSig) {
+      const list = cardEl.querySelector(sel);
+      if (list) list.innerHTML = renderUtteranceRowsHtml(utts, opts);
+      cardEl._uttSig = uSig;
+      cardEl._bodySig = "";
+    }
+  };
   const activeEl = document.activeElement;
   if (activeEl && container.contains(activeEl) && (activeEl.classList.contains("qa-title-input") || activeEl.classList.contains("qa-note-input"))) {
     state.pendingQARerender = true;
-    const warmCard = container.querySelector('[data-warmup-card="true"]');
-    if (warmCard && warmup.length) {
-      const wSig = _computeUtterancesSig(warmup, { q, activeCite, canSplitAny: false, reviewsByUttId });
-      if (warmCard._uttSig !== wSig) {
-        const list = warmCard.querySelector('[data-warmup-list="true"]');
-        if (list) list.innerHTML = renderUtteranceRowsHtml(warmup);
-        warmCard._uttSig = wSig;
-        warmCard._bodySig = "";
-      }
-    }
+    const warmCard = warmup.length ? container.querySelector('[data-warmup-card="true"]') : null;
+    if (warmCard) patchList(warmCard, '[data-warmup-list="true"]', warmup);
     for (const qa of qas) {
       const cardEl = container.querySelector(`[data-qa-card="${CSS.escape(qa.id)}"]`);
       if (!cardEl) continue;
-      const uSig = _computeUtterancesSig(qa.utterances || [], { q, activeCite, canSplitAny, reviewsByUttId });
-      if (cardEl._uttSig !== uSig) {
-        const list = cardEl.querySelector(".utterance-list");
-        if (list) list.innerHTML = renderUtteranceRowsHtml(qa.utterances || [], { qaId: qa.id, canSplitAny });
-        cardEl._uttSig = uSig;
-        cardEl._bodySig = "";
-      }
+      patchList(cardEl, ".utterance-list", qa.utterances || [], { qaId: qa.id, canSplitAny });
       const pState = qa.probe_state || "idle";
       if (cardEl._probeState !== pState) {
         const pill = cardEl.querySelector(".qa-probe-pill-host");
@@ -1274,78 +1201,60 @@ function renderQAList() {
     }
     return;
   }
-
   state.pendingQARerender = false;
-  const prevScrollTop = container.scrollTop;
-  const hadContent = container.querySelector(".qa-card") !== null;
+  const prevScrollTop = container.scrollTop, hadContent = container.querySelector(".qa-card") !== null;
   const wasNearBottom = !hadContent || container.scrollHeight - container.scrollTop - container.clientHeight < 64;
-
   if (!qas.length && !warmup.length) {
     const emptySig = `${state.captureState === "streaming" ? 1 : 0}|${state.simulatorOpen ? 1 : 0}`;
     if (container._emptySig !== emptySig || hadContent) {
       const emptyTitle = state.captureState === "streaming" ? "Listening…" : "Nothing said yet.";
-      const emptyBody = state.simulatorOpen
-        ? "Type a turn below and the transcript will build itself into cards."
-        : "The transcript appears here as you talk, grouped into cards as the interview moves along.";
+      const emptyBody = state.simulatorOpen ? "Type a turn below and the transcript will build itself into cards." : "The transcript appears here as you talk, grouped into cards as the interview moves along.";
       container.innerHTML = `<div class="quiet-state"><p class="quiet-title">${escapeHtml(emptyTitle)}</p><p>${escapeHtml(emptyBody)}</p></div>`;
       container._emptySig = emptySig;
     }
-    updateJumpToBottomVisibility();
-    return;
+    return updateJumpToBottomVisibility();
   }
   container._emptySig = "";
-
-  let existingWarmup = null;
-  const existingById = new Map();
+  let existingWarmup = null, domMutated = false;
+  const existingById = new Map(), desiredNodes = [];
   for (const child of Array.from(container.children)) {
     if (child.hasAttribute("data-warmup-card")) existingWarmup = child;
     else if (child.hasAttribute("data-qa-card")) existingById.set(child.getAttribute("data-qa-card"), child);
     else child.remove();
   }
-
-  const desiredNodes = [];
-  let domMutated = false;
-
   if (warmup.length) {
-    const wUttSig = _computeUtterancesSig(warmup, { q, activeCite, canSplitAny: false, reviewsByUttId });
-    const wBodySig = `warm|${warmup.length}|${wUttSig}`;
+    const wUttSig = _computeUtterancesSig(warmup, sigArgs(false)), wBodySig = `warm|${warmup.length}|${wUttSig}`;
     let warmEl = existingWarmup;
     if (!warmEl || warmEl._bodySig !== wBodySig) {
       const nextWarm = _buildCardElement(`<article class="qa-card warmup-card" data-warmup-card="true"><div class="qa-card-header"><span class="qa-badge"></span><span class="qa-title-static">Before the first question</span><div class="qa-card-actions"><span>${warmup.length} turn${warmup.length === 1 ? "" : "s"}</span></div></div><div class="utterance-list" data-warmup-list="true">${renderUtteranceRowsHtml(warmup)}</div></article>`);
       nextWarm._bodySig = wBodySig;
       nextWarm._uttSig = wUttSig;
-      if (warmEl) warmEl.replaceWith(nextWarm);
+      warmEl?.replaceWith(nextWarm);
       warmEl = nextWarm;
       domMutated = true;
     }
     desiredNodes.push(warmEl);
   }
-
   qas.forEach((qa, i) => {
-    const isSelected = qa.id === state.selectedQaId;
-    const pState = qa.probe_state || "idle";
-    const utts = qa.utterances || [];
+    const isSelected = qa.id === state.selectedQaId, pState = qa.probe_state || "idle", utts = qa.utterances || [];
     const canMerge = i > 0 && canMergeAny && !completed;
-    const uttSig = _computeUtterancesSig(utts, { q, activeCite, canSplitAny, reviewsByUttId });
+    const uttSig = _computeUtterancesSig(utts, sigArgs(canSplitAny));
     const bodySig = `${qa.badge}|${qa.title}|${qa.notes || ""}|${pState}|${canMerge ? 1 : 0}|${uttSig}`;
-
     let cardEl = existingById.get(qa.id);
-    if (cardEl && cardEl._bodySig === bodySig) {
-      cardEl.classList.toggle("selected", isSelected);
-    } else {
+    if (cardEl && cardEl._bodySig === bodySig) cardEl.classList.toggle("selected", isSelected);
+    else {
       const qaId = escapeHtml(qa.id);
       const mergeHtml = canMerge ? `<button type="button" class="link-quiet qa-merge-btn" data-action="merge" data-qa="${qaId}" title="Merge this card into the one above">Merge up</button>` : "";
       const nextCard = _buildCardElement(`<article class="qa-card ${isSelected ? "selected" : ""}" data-qa-card="${qaId}"><div class="qa-card-header"><span class="qa-badge">${escapeHtml(qa.badge)}</span><input class="qa-title-input" data-qa-title="${qaId}" value="${escapeHtml(qa.title)}" title="Click to rename" spellcheck="false" /><div class="qa-card-actions">${mergeHtml}<span class="qa-probe-pill-host qa-probe-state">${renderCardProbePill(pState)}</span><span>${utts.length} turn${utts.length === 1 ? "" : "s"}</span></div></div><div class="utterance-list">${renderUtteranceRowsHtml(utts, { qaId: qa.id, canSplitAny })}</div><div class="qa-card-footer"><input class="qa-note-input" data-qa-note="${qaId}" placeholder="Add a private note…" value="${escapeHtml(qa.notes || "")}" /></div></article>`);
       nextCard._bodySig = bodySig;
       nextCard._uttSig = uttSig;
       nextCard._probeState = pState;
-      if (cardEl) cardEl.replaceWith(nextCard);
+      cardEl?.replaceWith(nextCard);
       cardEl = nextCard;
       domMutated = true;
     }
     desiredNodes.push(cardEl);
   });
-
   const desiredSet = new Set(desiredNodes);
   for (const child of Array.from(container.children)) {
     if (!desiredSet.has(child)) { child.remove(); domMutated = true; }
@@ -1385,48 +1294,33 @@ function toggleProbeAsked(key) {
 }
 
 function renderProbesPanel() {
-  const qas = state.session?.qa_groups_resolved || [];
-  const qa = qas.find((q) => q.id === state.selectedQaId) || qas[qas.length - 1] || null;
+  const qas = state.session?.qa_groups_resolved || [], qa = qas.find((q) => q.id === state.selectedQaId) || qas[qas.length - 1] || null;
   const [diveBtn, label, stateEl, content] = ["diveDeeperBtn", "selectedQaLabel", "probeReadinessBadge", "probesContent"].map(el);
   if (qa) state.selectedQaId = qa.id;
-
-  const pState = qa?.probe_state || "idle";
-  const history = qa?.dive_deeper_history || [];
-  const latest = history[history.length - 1] || null;
+  const pState = qa?.probe_state || "idle", history = qa?.dive_deeper_history || [], latest = history[history.length - 1] || null;
   const askedBits = (latest?.probes || []).map((_, i) => (state.askedProbes.has(`${qa.id}:${history.length}:${i}`) ? "1" : "0")).join("");
   const probesSig = qa ? `${qa.id}|${qa.badge}|${qa.title}|${pState}|${history.length}|${askedBits}|${latest?.quick_read || ""}|${latest?.model_used || ""}` : "none";
   if (content._probesSig === probesSig) return;
   content._probesSig = probesSig;
-
   const setDiveBtn = (text, { disabled = false, hidden = false } = {}) => {
-    diveBtn.disabled = disabled;
-    setHidden(diveBtn, hidden);
+    diveBtn.disabled = disabled; setHidden(diveBtn, hidden);
     diveBtn.innerHTML = `<span id="diveDeeperLabel">${escapeHtml(text)}</span> <kbd>D</kbd>`;
   };
   const setState = (text, ready = false) => {
     stateEl.textContent = text;
     stateEl.className = `probes-context-state${text ? "" : " hidden"}${ready ? " is-ready" : ""}`;
   };
-
   if (!qa) {
-    label.textContent = "";
-    label.removeAttribute("title");
-    setState("");
-    setDiveBtn("Ask now", { disabled: true, hidden: true });
+    label.textContent = ""; label.removeAttribute("title"); setState(""); setDiveBtn("Ask now", { disabled: true, hidden: true });
     content.innerHTML = `<div class="quiet-state"><p class="quiet-title">Follow-ups will appear here.</p><p>When the candidate gives a real answer, three follow-up questions are written in the background. Press <kbd>D</kbd> to see them — even mid-sentence.</p></div>`;
     return;
   }
-
-  label.textContent = `${qa.badge} · ${qa.title}`;
-  label.title = qa.title;
-
+  label.textContent = `${qa.badge} · ${qa.title}`; label.title = qa.title;
   if (pState === "loading") {
-    setState("");
-    setDiveBtn("Thinking…", { disabled: true });
+    setState(""); setDiveBtn("Thinking…", { disabled: true });
     content.innerHTML = `<p class="probe-thinking"><span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span><span>Thinking of follow-ups…</span></p>`;
     return;
   }
-
   if (!history.length) {
     const emptyMap = {
       ready_cached: ["Three follow-ups are ready.", "Press <kbd>D</kbd> to see them.", `<button type="button" class="btn btn-primary" data-trigger-dive="true">Show follow-ups</button>`],
@@ -1434,31 +1328,21 @@ function renderProbesPanel() {
       stale_cached: ["The candidate has said more.", "Press <kbd>D</kbd> for follow-ups on the latest answer.", ""],
       empty: ["Nothing to follow up on yet.", "Follow-ups appear once the candidate has answered.", ""],
     };
-    const [title, body, action] = emptyMap[pState] || ["No follow-ups yet.", `Press <kbd>D</kbd> to get three, grounded in what the candidate has said in ${escapeHtml(qa.badge)}.`, ""];
-    setState("");
-    setDiveBtn("Ask now", { disabled: pState === "empty", hidden: pState === "empty" });
-    content.innerHTML = `<div class="quiet-state"><p class="quiet-title">${title}</p><p>${body}</p>${action}</div>`;
+    const [titleHtml, bodyHtml, actionHtml] = emptyMap[pState] || ["No follow-ups yet.", `Press <kbd>D</kbd> to get three, grounded in what the candidate has said in ${escapeHtml(qa.badge)}.`, ""];
+    setState(""); setDiveBtn("Ask now", { disabled: pState === "empty", hidden: pState === "empty" });
+    content.innerHTML = `<div class="quiet-state"><p class="quiet-title">${titleHtml}</p><p>${bodyHtml}</p>${actionHtml}</div>`;
     return;
   }
-
   const isStale = pState === "revealed_stale" || pState === "stale_cached";
   setState(pState === "ready_cached" ? "new ones ready" : pState === "warming" ? "writing new ones…" : "", pState === "ready_cached");
   setDiveBtn(pState === "ready_cached" ? "Show new" : "New angles");
-
-  const probes = (latest.probes || []).map((p, idx) => {
-    const key = `${qa.id}:${history.length}:${idx}`;
-    return { p, num: idx + 1, key, isAsked: state.askedProbes.has(key) };
-  });
-  const ordered = [...probes.filter((r) => !r.isAsked), ...probes.filter((r) => r.isAsked)];
-  const rowsHtml = ordered.map(({ p, num, key, isAsked }) => {
+  const probes = (latest.probes || []).map((p, idx) => { const key = `${qa.id}:${history.length}:${idx}`; return { p, num: idx + 1, key, isAsked: state.askedProbes.has(key) }; });
+  const rowsHtml = [...probes.filter((r) => !r.isAsked), ...probes.filter((r) => r.isAsked)].map(({ p, num, key, isAsked }) => {
     const hk = num <= 9 ? ` or press ${num}` : "";
-    if (isAsked) {
-      return `<li class="probe asked" data-probe-asked="${escapeHtml(key)}" data-probe-num="${num}" role="button" tabindex="0" aria-pressed="true" title="Asked — click${hk} to bring it back"><span class="probe-num">${ICON_CHECK}</span><div class="probe-body"><p class="probe-question">${escapeHtml(p.question)}</p></div></li>`;
-    }
+    if (isAsked) return `<li class="probe asked" data-probe-asked="${escapeHtml(key)}" data-probe-num="${num}" role="button" tabindex="0" aria-pressed="true" title="Asked — click${hk} to bring it back"><span class="probe-num">${ICON_CHECK}</span><div class="probe-body"><p class="probe-question">${escapeHtml(p.question)}</p></div></li>`;
     const angle = sentenceCase(p.angle);
     return `<li class="probe" data-probe-asked="${escapeHtml(key)}" data-probe-num="${num}" role="button" tabindex="0" aria-pressed="false" title="Click${hk} once you've asked it"><span class="probe-num">${num}</span><div class="probe-body">${angle ? `<p class="probe-angle">${escapeHtml(angle)}</p>` : ""}<p class="probe-question">${escapeHtml(p.question)}</p>${p.why ? `<p class="probe-why">${escapeHtml(p.why)}</p>` : ""}</div><button type="button" class="probe-copy" data-probe-copy="${escapeHtml(p.question)}" title="Copy question" aria-label="Copy question">${ICON_COPY}</button></li>`;
   }).join("");
-
   const keysHtml = probes.slice(0, 9).map((r) => `<kbd>${r.num}</kbd>`).join(" ");
   const hintHtml = probes.length && probes.every((r) => r.isAsked) ? `All asked. ${keysHtml} bring one back.` : `${keysHtml} mark as asked`;
   const staleHtml = isStale ? `<p class="probe-stale">The candidate has said more since these were written.</p>` : "";
@@ -1658,26 +1542,20 @@ function renderMarkdownSafe(md) {
 
 function jumpToUtteranceCitation(uttId, triggerBtn = null) {
   if (!uttId) return;
-  const container = el("qaList");
-  const row = container.querySelector(`[data-utt-row="${CSS.escape(uttId)}"]`);
+  const container = el("qaList"), row = container.querySelector(`[data-utt-row="${CSS.escape(uttId)}"]`);
   if (!row) {
     if (state.searchQuery) {
-      state.searchQuery = "";
-      el("transcriptSearchInput").value = "";
-      renderQAList();
+      state.searchQuery = ""; el("transcriptSearchInput").value = ""; renderQAList();
       return jumpToUtteranceCitation(uttId, triggerBtn);
     }
-    showToast("That moment is no longer in the transcript.");
-    return;
+    return showToast("That moment is no longer in the transcript.");
   }
   state.activeCitationUttId = uttId;
   for (const c of el("calibrationOutput").querySelectorAll(".cite-link.active")) c.classList.remove("active");
   (triggerBtn || el("calibrationOutput").querySelector(`[data-cite-utt="${CSS.escape(uttId)}"]`))?.classList.add("active");
   for (const s of container.querySelectorAll("[data-utt-row].cite-selected")) s.classList.remove("cite-selected");
   row.classList.add("cite-selected");
-
-  const card = row.closest("[data-qa-card]");
-  const qaId = card?.getAttribute("data-qa-card");
+  const card = row.closest("[data-qa-card]"), qaId = card?.getAttribute("data-qa-card");
   if (qaId && state.selectedQaId !== qaId) {
     state.selectedQaId = qaId;
     for (const c of container.querySelectorAll(".qa-card.selected")) c.classList.remove("selected");
@@ -1685,57 +1563,39 @@ function jumpToUtteranceCitation(uttId, triggerBtn = null) {
     renderPhaseNavStrip(state.session?.qa_groups_resolved || []);
     renderProbesPanel();
   }
-
-  const cRect = container.getBoundingClientRect();
-  const rRect = row.getBoundingClientRect();
+  const cRect = container.getBoundingClientRect(), rRect = row.getBoundingClientRect();
   let targetTop = rRect.top - cRect.top + container.scrollTop - Math.round((container.clientHeight - rRect.height) * 0.42);
   if (card) {
-    const headerH = card.querySelector(".qa-card-header")?.offsetHeight || 44;
-    const cutoff = targetTop + headerH;
+    const headerH = card.querySelector(".qa-card-header")?.offsetHeight || 44, cutoff = targetTop + headerH;
     for (const blk of card.querySelectorAll(".utterance-block")) {
-      const br = blk.getBoundingClientRect();
-      const bTop = br.top - cRect.top + container.scrollTop;
+      const br = blk.getBoundingClientRect(), bTop = br.top - cRect.top + container.scrollTop;
       if (bTop < cutoff + 6 && bTop + br.height > cutoff) { targetTop = bTop - headerH - 8; break; }
     }
   }
   const finalTop = Math.max(0, targetTop);
   container.scrollTo({ top: finalTop, behavior: Math.abs(finalTop - container.scrollTop) > 2200 ? "auto" : "smooth" });
-  row.classList.remove("cite-highlight");
-  void row.offsetWidth;
-  row.classList.add("cite-highlight");
+  row.classList.remove("cite-highlight"); void row.offsetWidth; row.classList.add("cite-highlight");
   setTimeout(() => row.classList.remove("cite-highlight"), 1600);
 }
 
 /* ---------------- Final Calibration Panel ---------------- */
 
 function renderVerdictCompareCard(insights) {
-  const sr = state.session?.self_rating || {};
-  const userKey = sr.hire_signal || "lean_hire";
-  const userIdx = CALIB_SCALE.findIndex((s) => s.key === userKey);
-  const aiIdx = CALIB_SCALE.findIndex((s) => s.key === insights.aiKey);
+  const sr = state.session?.self_rating || {}, userKey = sr.hire_signal || "lean_hire";
+  const userIdx = CALIB_SCALE.findIndex((s) => s.key === userKey), aiIdx = CALIB_SCALE.findIndex((s) => s.key === insights.aiKey);
   const aiTone = insights.aiKey ? (insights.aiKey.includes("no_hire") ? "tone-no" : "tone-hire") : "";
-  const headline = el("verdictHeadline");
-  const you = `You said ${escapeHtml(SIGNAL_LABELS[userKey] || userKey)}.`;
+  const headline = el("verdictHeadline"), youHtml = `You said ${escapeHtml(SIGNAL_LABELS[userKey] || userKey)}.`;
   let sub = "";
   if (userIdx >= 0 && aiIdx >= 0) {
     const diff = Math.abs(userIdx - aiIdx);
-    if (diff === 0) {
-      headline.innerHTML = `${you} <span class="verdict-ai ${aiTone}">The evidence agrees.</span>`;
-      sub = "Your call matches what the transcript supports.";
-    } else {
-      headline.innerHTML = `${you} The evidence says <span class="verdict-ai ${aiTone}">${escapeHtml(insights.aiLabel)}</span>.`;
+    if (diff === 0) { headline.innerHTML = `${youHtml} <span class="verdict-ai ${aiTone}">The evidence agrees.</span>`; sub = "Your call matches what the transcript supports."; }
+    else {
+      headline.innerHTML = `${youHtml} The evidence says <span class="verdict-ai ${aiTone}">${escapeHtml(insights.aiLabel)}</span>.`;
       const notches = NOTCH_WORDS[diff] || `${diff} notches`;
-      sub = (userIdx >= 2) !== (aiIdx >= 2)
-        ? `${notches} apart, on opposite sides of the hire line.`
-        : `${notches} ${userIdx > aiIdx ? "more generous" : "stricter"} than the evidence.`;
+      sub = (userIdx >= 2) !== (aiIdx >= 2) ? `${notches} apart, on opposite sides of the hire line.` : `${notches} ${userIdx > aiIdx ? "more generous" : "stricter"} than the evidence.`;
     }
-  } else if (insights.aiLabel === "No Read") {
-    headline.innerHTML = `${you} The evidence is too thin to say.`;
-    sub = "There was not enough signal in the transcript to compare against.";
-  } else {
-    headline.innerHTML = you;
-    sub = "The audit below weighs that against the transcript.";
-  }
+  } else if (insights.aiLabel === "No Read") { headline.innerHTML = `${youHtml} The evidence is too thin to say.`; sub = "There was not enough signal in the transcript to compare against."; }
+  else { headline.innerHTML = youHtml; sub = "The audit below weighs that against the transcript."; }
   headline.title = insights.aiLead ? `From the audit: “${insights.aiLead}”` : "";
   const dl = (insights.aiDetail || "").match(/^Down-level → (.+)$/);
   if (dl) sub += ` The audit suggests ${dl[1]} instead.`;
@@ -1892,85 +1752,50 @@ async function openSettingsModal() {
   catch (err) { if (modalCtrl.isCurrent(reqToken)) showToast(`Could not load settings: ${err.message || "network error"}`); return; }
   const data = await statusRes.json();
   if (!modalCtrl.isCurrent(reqToken)) return;
-
   state.llm = data.llm;
   syncHomeAiPrompt(data.llm);
   profileAddons?.applyStatusSnapshot(data);
   profileAddons?.renderAddonsSection();
-
   const testResultEl = el("testLlmResult");
   if (testResultEl) { testResultEl.classList.add("hidden"); testResultEl.textContent = ""; }
   if (el("dataDirPath") && data.sessions_dir) el("dataDirPath").textContent = data.sessions_dir;
-
   const ckptSelect = el("parakeetModelSelect");
-  ckptSelect.innerHTML = Object.entries(data.asr.checkpoints || {})
-    .map(([id, lbl]) => `<option value="${escapeHtml(id)}">${escapeHtml(lbl)}</option>`).join("");
+  ckptSelect.innerHTML = Object.entries(data.asr.checkpoints || {}).map(([id, lbl]) => `<option value="${escapeHtml(id)}">${escapeHtml(lbl)}</option>`).join("");
   if (data.asr.model_id) ckptSelect.value = data.asr.model_id;
-
-  const presetSelect = el("llmPresetSelect");
-  const presets = data.llm.presets || {};
-  const detectedCliIds = new Set((disc.detected_clis || []).map((c) => c.provider));
-  const localServers = disc.local_servers || {};
-  const entries = Object.entries(presets);
-  const cliOpts = entries
-    .filter(([k, v]) => v.category === "cli" && (detectedCliIds.has(k) || data.llm.provider === k))
+  const presetSelect = el("llmPresetSelect"), presets = data.llm.presets || {}, detectedCliIds = new Set((disc.detected_clis || []).map((c) => c.provider)), localServers = disc.local_servers || {}, entries = Object.entries(presets);
+  const cliOpts = entries.filter(([k, v]) => v.category === "cli" && (detectedCliIds.has(k) || data.llm.provider === k))
     .map(([k, v]) => `<option value="${escapeHtml(k)}">${escapeHtml(v.label || k)}${detectedCliIds.has(k) ? " · Detected" : " · Not installed"}</option>`);
   const cloudOpts = entries.filter(([, v]) => v.category === "cloud")
     .map(([k, v]) => `<option value="${escapeHtml(k)}">${escapeHtml(v.label || k)}${v.badge ? ` · ${escapeHtml(v.badge)}` : ""}</option>`);
   const localOpts = entries.filter(([, v]) => v.category === "local").map(([k, v]) => {
-    const srv = localServers[k];
-    const badge = srv?.running ? (srv.auth_required ? " · Running (API key required)" : ` · Running (${(srv.models || []).length} models)`) : " · Offline";
+    const srv = localServers[k], badge = srv?.running ? (srv.auth_required ? " · Running (API key required)" : ` · Running (${(srv.models || []).length} models)`) : " · Offline";
     return `<option value="${escapeHtml(k)}">${escapeHtml(v.label || k)}${badge}</option>`;
   });
-  presetSelect.innerHTML = `${cliOpts.length ? `<optgroup label="Detected on this Mac (No API Key)">${cliOpts.join("")}</optgroup>` : ""}<optgroup label="Cloud APIs">${cloudOpts.join("")}</optgroup><optgroup label="Local Models (100% Offline)">${localOpts.join("")}</optgroup><optgroup label="No AI"><option value="none">Transcript-Only (Offline speech only)</option></optgroup>`;
+  const cliGroupHtml = cliOpts.length ? `<optgroup label="Detected on this Mac (No API Key)">${cliOpts.join("")}</optgroup>` : "";
+  const cloudOptsHtml = cloudOpts.join(""), localOptsHtml = localOpts.join("");
+  presetSelect.innerHTML = `${cliGroupHtml}<optgroup label="Cloud APIs">${cloudOptsHtml}</optgroup><optgroup label="Local Models (100% Offline)">${localOptsHtml}</optgroup><optgroup label="No AI"><option value="none">Transcript-Only (Offline speech only)</option></optgroup>`;
   if (data.llm.provider === "none" || presets[data.llm.provider]) presetSelect.value = data.llm.provider;
-
   el("llmBaseUrlInput").value = data.llm.base_url || "";
   el("llmFastModelInput").value = data.llm.fast_model || "";
   el("llmCalibModelInput").value = data.llm.calibration_model || "";
   el("llmApiKeyInput").value = "";
-
   const localName = (k) => ({ omlx: "oMLX", ollama: "Ollama" }[k] || "LM Studio");
   const updateProviderFields = (key) => {
-    const preset = presets[key] || {};
-    const srv = localServers[key];
-    const isNone = key === "none", isCli = preset.category === "cli", isLocal = preset.category === "local";
-    const needsKey = Boolean(preset.requires_key);
-    const showOptKey = Boolean(preset.optional_key) && (Boolean(srv?.auth_required) || (key === data.llm.provider && Boolean(data.llm.has_api_key)));
-    const showKeyRow = needsKey || showOptKey;
-
-    setHidden("apiKeyRow", !showKeyRow);
-    setHidden("advancedLlmDetails", isNone);
-    setHidden("baseUrlRow", isCli);
-    setHidden("testLlmBtn", isNone);
+    const preset = presets[key] || {}, srv = localServers[key], isNone = key === "none", isCli = preset.category === "cli", isLocal = preset.category === "local";
+    const needsKey = Boolean(preset.requires_key), showOptKey = Boolean(preset.optional_key) && (Boolean(srv?.auth_required) || (key === data.llm.provider && Boolean(data.llm.has_api_key))), showKeyRow = needsKey || showOptKey;
+    setHidden("apiKeyRow", !showKeyRow); setHidden("advancedLlmDetails", isNone); setHidden("baseUrlRow", isCli); setHidden("testLlmBtn", isNone); setHidden("localModelRow", !isLocal);
     for (const g of document.querySelectorAll(".quick-chips")) setHidden(g, key !== "agy");
-
-    const hintEl = el("providerHintText"), signupEl = el("providerSignupLink");
-    hintEl.textContent = isNone
-      ? "Offline transcription, diarization, cards, and Markdown export work with zero AI setup."
-      : isCli ? (preset.hint || "Uses your signed-in local CLI. No API key needed.") : (preset.hint || "");
-    if (!isNone && !isCli && preset.signup_url) {
-      signupEl.href = preset.signup_url;
-      signupEl.textContent = isLocal ? `Get ${localName(key)} ↗` : "Get API key ↗";
-      signupEl.classList.remove("hidden");
-    } else signupEl.classList.add("hidden");
-
+    el("providerHintText").textContent = isNone ? "Offline transcription, diarization, cards, and Markdown export work with zero AI setup." : isCli ? (preset.hint || "Uses your signed-in local CLI. No API key needed.") : (preset.hint || "");
+    const signupEl = el("providerSignupLink");
+    if (!isNone && !isCli && preset.signup_url) { signupEl.href = preset.signup_url; signupEl.textContent = isLocal ? `Get ${localName(key)} ↗` : "Get API key ↗"; signupEl.classList.remove("hidden"); }
+    else signupEl.classList.add("hidden");
     if (showKeyRow) {
       const saved = key === data.llm.provider && data.llm.has_api_key;
-      el("maskedKeyHint").textContent = saved
-        ? `Saved key: ${data.llm.masked_api_key}`
-        : showOptKey && !needsKey
-          ? (srv?.auth_required ? `${localName(key)} has API key auth enabled.` : "Optional — leave blank if local auth is disabled.")
-          : "No key saved yet.";
-      el("llmApiKeyInput").placeholder = saved
-        ? "Leave blank to keep saved key"
-        : `Paste your ${showOptKey && !needsKey ? localName(key) : preset.label || key} API key`;
+      el("maskedKeyHint").textContent = saved ? `Saved key: ${data.llm.masked_api_key}` : showOptKey && !needsKey ? (srv?.auth_required ? `${localName(key)} has API key auth enabled.` : "Optional — leave blank if local auth is disabled.") : "No key saved yet.";
+      el("llmApiKeyInput").placeholder = saved ? "Leave blank to keep saved key" : `Paste your ${showOptKey && !needsKey ? localName(key) : preset.label || key} API key`;
     }
-
-    setHidden("localModelRow", !isLocal);
     if (!isLocal) return;
-    const localSelect = el("localModelSelect");
-    const models = srv?.models || [];
+    const localSelect = el("localModelSelect"), models = srv?.models || [];
     if (srv?.running && models.length) {
       localSelect.disabled = false;
       localSelect.innerHTML = models.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
@@ -1980,17 +1805,13 @@ async function openSettingsModal() {
       localSelect.onchange = () => { el("llmFastModelInput").value = el("llmCalibModelInput").value = localSelect.value; };
     } else {
       localSelect.disabled = true;
-      const emptyLabel = srv?.running ? (srv.auth_required ? `${localName(key)} requires an API key — enter it above` : "No models loaded yet") : `${localName(key)} is not running`;
-      localSelect.innerHTML = `<option value="">${escapeHtml(emptyLabel)}</option>`;
+      localSelect.innerHTML = `<option value="">${escapeHtml(srv?.running ? (srv.auth_required ? `${localName(key)} requires an API key — enter it above` : "No models loaded yet") : `${localName(key)} is not running`)}</option>`;
     }
     if (el("localRamNote")) {
       const gb = disc.system_memory_gb;
-      el("localRamNote").textContent = gb
-        ? `Your Mac has ${gb} GB unified memory${gb >= 16 ? " (handles 7B–14B+ local models smoothly)." : " (8B or smaller models recommended, or use a Cloud API)."}`
-        : "16 GB+ unified memory recommended for local LLMs.";
+      el("localRamNote").textContent = gb ? `Your Mac has ${gb} GB unified memory${gb >= 16 ? " (handles 7B–14B+ local models smoothly)." : " (8B or smaller models recommended, or use a Cloud API)."}` : "16 GB+ unified memory recommended for local LLMs.";
     }
   };
-
   updateProviderFields(presetSelect.value);
   syncModelChoosers({ redetect: true });
   presetSelect.onchange = () => {
@@ -2006,11 +1827,8 @@ async function openSettingsModal() {
 }
 
 const currentLlmSettingsPayload = () => ({
-  provider: el("llmPresetSelect").value,
-  base_url: el("llmBaseUrlInput").value,
-  fast_model: el("llmFastModelInput").value,
-  calibration_model: el("llmCalibModelInput").value,
-  api_key: el("llmApiKeyInput").value || null,
+  provider: el("llmPresetSelect").value, base_url: el("llmBaseUrlInput").value,
+  fast_model: el("llmFastModelInput").value, calibration_model: el("llmCalibModelInput").value, api_key: el("llmApiKeyInput").value || null,
 });
 
 async function testSettingsConnection() {
@@ -2018,18 +1836,14 @@ async function testSettingsConnection() {
   setBtnBusy(btn, true, "Testing…");
   out.classList.remove("hidden", "is-ok", "is-err");
   out.textContent = "Sending a quick test ping…";
-  try {
-    const res = await postJson("/api/settings/llm/test", currentLlmSettingsPayload());
-    showInlineTestResult(out, await res.json());
-  } catch (err) {
-    showInlineTestResult(out, { ok: false, error: err.message || "Network error" });
-  } finally { setBtnBusy(btn, false, origLabel); }
+  try { showInlineTestResult(out, await (await postJson("/api/settings/llm/test", currentLlmSettingsPayload())).json()); }
+  catch (err) { showInlineTestResult(out, { ok: false, error: err.message || "Network error" }); }
+  finally { setBtnBusy(btn, false, origLabel); }
 }
 
 async function openDataDirectory() {
   try {
-    const res = await fetch("/api/open-data-dir", { method: "POST" });
-    const data = await res.json();
+    const res = await fetch("/api/open-data-dir", { method: "POST" }), data = await res.json();
     if (!res.ok || !data.ok) showToast(formatApiDetail(data.detail, `Sessions folder: ${data.path || "local"}`), 3500);
   } catch (err) { showToast(`Could not open folder: ${err.message || "network error"}`); }
 }
@@ -2037,17 +1851,12 @@ async function openDataDirectory() {
 async function saveSettings() {
   if (state.savingSettings) return;
   state.savingSettings = true;
-  const settingsOpenToken = modalCtrl.currentToken;
+  const settingsOpenToken = modalCtrl.currentToken, saveBtn = el("saveSettingsBtn"), origLabel = saveBtn?.textContent || "Save";
   clientMachines.beginOp("save_settings");
-  const saveBtn = el("saveSettingsBtn"), origLabel = saveBtn?.textContent || "Save";
   setBtnBusy(saveBtn, true, "Saving…");
   try {
     const res = await postJson("/api/settings/llm", { ...currentLlmSettingsPayload(), parakeet_model: el("parakeetModelSelect").value });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showToast(formatApiDetail(err.detail, `Could not save settings (${res.status}).`));
-      return;
-    }
+    if (!res.ok) { showToast(formatApiDetail((await res.json().catch(() => ({}))).detail, `Could not save settings (${res.status}).`)); return; }
     const data = await res.json();
     if (data.llm) { state.llm = data.llm; syncHomeAiPrompt(data.llm); }
     if (data.asr) { state.asr = data.asr; renderAsrBadge(); }
@@ -2058,103 +1867,59 @@ async function saveSettings() {
 }
 
 function shouldPromptVoiceStep() {
-  if (state.tts) {
-    return Boolean(state.tts.kokoro_available || state.tts.phonon_available) &&
-      !Boolean(state.tts.neural_installed || state.tts.kokoro_installed || state.tts.phonon_installed);
-  }
-  const vPacks = (state.addons?.packs || []).filter((p) => p.id === "phonon_tts" || p.id === "kokoro_tts");
-  return vPacks.some((p) => p.available) && !vPacks.some((p) => p.installed);
+  if (state.tts) return Boolean(state.tts.kokoro_available || state.tts.phonon_available) && !Boolean(state.tts.neural_installed || state.tts.kokoro_installed || state.tts.phonon_installed);
+  const vp = (state.addons?.packs || []).filter((p) => p.id === "phonon_tts" || p.id === "kokoro_tts");
+  return vp.some((p) => p.available) && !vp.some((p) => p.installed);
 }
-
 const isCloudLlmActive = () => ["gemini", "anthropic", "openai", "deepseek", "openrouter"].includes(state.llm?.provider || "");
 
 function renderOnboardingPacksStep() {
-  const packs = state.addons?.packs || [];
-  const ttsEngines = state.tts?.engines || {};
+  const packs = state.addons?.packs || [], ttsEngines = state.tts?.engines || {};
   const renderVoiceCard = (packId, shortName, defaultSize, engKey) => {
-    const pack = packs.find((p) => p.id === packId) || null;
-    const op = packOps.get(packId);
-    const ttsEng = ttsEngines[engKey];
+    const pack = packs.find((p) => p.id === packId) || null, op = packOps.get(packId), ttsEng = ttsEngines[engKey];
     const installed = Boolean((state.tts?.[`${engKey}_installed`] ?? ttsEng?.installed) || pack?.installed);
-    const installing = op === "installing" || pack?.state === "installing";
-    const uninstalling = op === "uninstalling" || pack?.state === "uninstalling";
-    const avail = (state.tts?.[`${engKey}_available`] ?? ttsEng?.available) !== undefined
-      ? Boolean(state.tts?.[`${engKey}_available`] ?? ttsEng?.available)
-      : pack?.available !== false;
-    const pre = `onboard${shortName}`;
+    const installing = op === "installing" || pack?.state === "installing", uninstalling = op === "uninstalling" || pack?.state === "uninstalling";
+    const availRaw = state.tts?.[`${engKey}_available`] ?? ttsEng?.available, avail = availRaw !== undefined ? Boolean(availRaw) : pack?.available !== false;
+    const pre = `onboard${shortName}`, installBtn = el(`${pre}InstallBtn`), progressEl = el(`${pre}Progress`), errEl = el(`${pre}Error`);
     el(`${pre}Card`)?.classList.toggle("is-installed", installed);
-    setHidden(`${pre}Badge`, !installed);
-    setHidden(`${pre}PreviewBtn`, !installed);
-    const installBtn = el(`${pre}InstallBtn`);
+    setHidden(`${pre}Badge`, !installed); setHidden(`${pre}PreviewBtn`, !installed); setHidden(`${pre}CancelBtn`, !installing || pack?.progress?.cancellable === false);
     if (installBtn) {
+      const pct = pack?.progress?.percent;
       setHidden(installBtn, installed || !avail);
       installBtn.disabled = installing || uninstalling;
-      const pct = pack?.progress?.percent;
-      installBtn.textContent = installing
-        ? (typeof pct === "number" && pct > 0 ? `Downloading ${Math.round(pct)}%…` : "Downloading…")
-        : uninstalling ? "Removing…" : pack?.state === "error" ? `Retry ${shortName}` : `Install ${shortName}`;
+      installBtn.textContent = installing ? (typeof pct === "number" && pct > 0 ? `Downloading ${Math.round(pct)}%…` : "Downloading…") : uninstalling ? "Removing…" : pack?.state === "error" ? `Retry ${shortName}` : `Install ${shortName}`;
       installBtn.classList.toggle("is-loading", installing);
       installBtn.title = `${shortName} · ${pack?.size_mb || defaultSize} MB download, then fully offline`;
     }
-    setHidden(`${pre}CancelBtn`, !installing || pack?.progress?.cancellable === false);
-    const progressEl = el(`${pre}Progress`);
     if (progressEl) {
       if (installing) { patchDownloadProgressBarEl(progressEl, pack?.progress || null, pack?.status_detail || "Downloading…"); progressEl.classList.remove("hidden"); }
       else { progressEl.innerHTML = ""; progressEl.classList.add("hidden"); }
     }
-    const errEl = el(`${pre}Error`);
-    if (errEl) {
-      const msg = !installing ? pack?.error || ttsEng?.error || "" : "";
-      errEl.textContent = msg;
-      setHidden(errEl, !msg);
-    }
+    if (errEl) { const msg = !installing ? pack?.error || ttsEng?.error || "" : ""; errEl.textContent = msg; setHidden(errEl, !msg); }
     return installed;
   };
-
-  const anyVoiceInstalled = renderVoiceCard("phonon_tts", "Phonon", 62, "phonon") | renderVoiceCard("kokoro_tts", "Kokoro", 183, "kokoro");
-  const anyPackInstalling = packs.some((p) => p.state === "installing" || packOps.isInstalling(p.id));
+  const anyVoice = renderVoiceCard("phonon_tts", "Phonon", 62, "phonon") | renderVoiceCard("kokoro_tts", "Kokoro", 183, "kokoro");
+  const anyInst = packs.some((p) => p.state === "installing" || packOps.isInstalling(p.id));
   const doneBtn = el("onboardDoneBtn");
   if (doneBtn) {
-    const primary = Boolean(anyVoiceInstalled || anyPackInstalling);
-    doneBtn.textContent = anyVoiceInstalled ? "Start using Mockery" : anyPackInstalling ? "Continue while downloading" : "Continue with macOS voice";
-    doneBtn.classList.toggle("btn-primary", primary);
-    doneBtn.classList.toggle("btn-outline", !primary);
+    const primary = Boolean(anyVoice || anyInst);
+    doneBtn.textContent = anyVoice ? "Start using Mockery" : anyInst ? "Continue while downloading" : "Continue with macOS voice";
+    doneBtn.classList.toggle("btn-primary", primary); doneBtn.classList.toggle("btn-outline", !primary);
   }
-  setHidden("onboardBgDownloadNote", !anyPackInstalling);
-
+  setHidden("onboardBgDownloadNote", !anyInst);
   const optList = el("onboardOptionalPacksList");
   if (!optList) return;
-  const cloudActive = isCloudLlmActive();
-  const shortDesc = {
-    rampart_pii: "Hides names and contact details before anything reaches a cloud AI",
-    pyodide_python: "Runs your Python tests on this Mac",
-  };
-  const optionalPacks = ["rampart_pii", "pyodide_python"].map((id) => packs.find((p) => p.id === id)).filter(Boolean);
-  reconcileKeyedRows(optList, optionalPacks, {
-    idAttr: "data-onboard-row-id", sigAttr: "data-onboard-row-sig",
-    getId: (pk) => pk.id,
-    getSig: (pk) => {
-      const op = packOps.get(pk.id);
-      return `${pk.id}|${pk.state}|${op === "installing" || pk.state === "installing"}|${op === "uninstalling" || pk.state === "uninstalling"}|${pk.progress?.cancellable !== false}|${Boolean(pk.installed)}|${pk.error || ""}|${cloudActive}`;
-    },
-    patchRow: (rowEl, pk) => {
-      if (packOps.get(pk.id) === "installing" || pk.state === "installing") {
-        patchDownloadProgressBarEl(rowEl.querySelector(".onboard-pack-progress"), pk.progress, pk.status_detail || "Downloading…");
-      }
-    },
+  const cloudActive = isCloudLlmActive(), shortDesc = { rampart_pii: "Hides names and contact details before anything reaches a cloud AI", pyodide_python: "Runs your Python tests on this Mac" };
+  reconcileKeyedRows(optList, ["rampart_pii", "pyodide_python"].map((id) => packs.find((p) => p.id === id)).filter(Boolean), {
+    idAttr: "data-onboard-row-id", sigAttr: "data-onboard-row-sig", getId: (pk) => pk.id,
+    getSig: (pk) => `${pk.id}|${pk.state}|${packOps.get(pk.id) === "installing" || pk.state === "installing"}|${packOps.get(pk.id) === "uninstalling" || pk.state === "uninstalling"}|${pk.progress?.cancellable !== false}|${Boolean(pk.installed)}|${pk.error || ""}|${cloudActive}`,
+    patchRow: (rowEl, pk) => { if (packOps.get(pk.id) === "installing" || pk.state === "installing") patchDownloadProgressBarEl(rowEl.querySelector(".onboard-pack-progress"), pk.progress, pk.status_detail || "Downloading…"); },
     renderRowHtml: (pk, sig) => {
-      const op = packOps.get(pk.id);
-      const isInst = op === "installing" || pk.state === "installing";
-      const isUninst = op === "uninstalling" || pk.state === "uninstalling";
-      const desc = [shortDesc[pk.id] || pk.description, pk.size_mb ? `${pk.size_mb} MB` : ""].filter(Boolean).join(" · ");
-      const id = escapeHtml(pk.id);
+      const op = packOps.get(pk.id), isInst = op === "installing" || pk.state === "installing", isUninst = op === "uninstalling" || pk.state === "uninstalling";
+      const desc = [shortDesc[pk.id] || pk.description, pk.size_mb ? `${pk.size_mb} MB` : ""].filter(Boolean).join(" · "), id = escapeHtml(pk.id);
       const recHtml = pk.id === "rampart_pii" && cloudActive ? `<span class="addon-size-pill is-rec">Recommended with cloud AI</span>` : "";
       const progressHtml = isInst ? `<div class="onboard-pack-progress">${renderDownloadProgressBarHtml(pk.progress, pk.status_detail || "Downloading…")}</div>` : "";
-      const actionHtml = isInst
-        ? (pk.progress?.cancellable !== false ? `<button type="button" class="btn btn-ghost btn-sm" data-onboard-cancel="${id}">Cancel</button>` : `<span class="addon-state-badge">Finalizing…</span>`)
-        : isUninst ? `<span class="addon-state-badge is-busy">Removing…</span>`
-        : pk.installed ? `<span class="addon-state-badge is-ok">Installed</span>`
-        : `<button type="button" class="btn btn-outline btn-sm" data-onboard-install="${id}">${pk.state === "error" ? "Retry" : "Install"}</button>`;
+      const actionHtml = isInst ? (pk.progress?.cancellable !== false ? `<button type="button" class="btn btn-ghost btn-sm" data-onboard-cancel="${id}">Cancel</button>` : `<span class="addon-state-badge">Finalizing…</span>`) : isUninst ? `<span class="addon-state-badge is-busy">Removing…</span>` : pk.installed ? `<span class="addon-state-badge is-ok">Installed</span>` : `<button type="button" class="btn btn-outline btn-sm" data-onboard-install="${id}">${pk.state === "error" ? "Retry" : "Install"}</button>`;
       const errHtml = !isInst && pk.error ? `<div class="addon-row-err">${escapeHtml(pk.error)}</div>` : "";
       return `<div class="onboard-pack-row" data-onboard-row-id="${id}" data-onboard-row-sig="${escapeHtml(sig)}"><div class="onboard-pack-main"><div class="onboard-pack-title">${escapeHtml(pk.name)} ${recHtml}</div><div class="onboard-pack-desc">${escapeHtml(desc)}</div>${progressHtml}${errHtml}</div><div class="onboard-pack-actions">${actionHtml}</div></div>`;
     },
@@ -2164,89 +1929,54 @@ function renderOnboardingPacksStep() {
 function setOnboardStep(step) {
   const next = step === "packs" ? "packs" : "ai";
   state.onboardStep = next;
-  setHidden("onboardStepAi", next !== "ai");
-  setHidden("onboardStepPacks", next !== "packs");
+  for (const [id, hide] of [["onboardStepAi", next !== "ai"], ["onboardStepPacks", next !== "packs"], ["onboardSkipBtn", next !== "ai"], ["onboardNextStepBtn", next !== "ai"], ["onboardBackBtn", next !== "packs"], ["onboardDoneBtn", next !== "packs"]]) setHidden(id, hide);
   for (const pill of document.querySelectorAll("[data-onboard-step]")) {
-    const k = pill.getAttribute("data-onboard-step");
-    const active = k === next;
-    pill.classList.toggle("active", active);
-    pill.classList.toggle("is-done", next === "packs" && k === "ai");
-    pill.setAttribute("aria-selected", String(active));
-    if (active) pill.setAttribute("aria-current", "step");
-    else pill.removeAttribute("aria-current");
+    const k = pill.getAttribute("data-onboard-step"), active = k === next;
+    pill.classList.toggle("active", active); pill.classList.toggle("is-done", next === "packs" && k === "ai"); pill.setAttribute("aria-selected", String(active));
+    if (active) pill.setAttribute("aria-current", "step"); else pill.removeAttribute("aria-current");
   }
-  setHidden("onboardSkipBtn", next !== "ai");
-  setHidden("onboardNextStepBtn", next !== "ai");
-  setHidden("onboardBackBtn", next !== "packs");
-  setHidden("onboardDoneBtn", next !== "packs");
   if (next === "packs") renderOnboardingPacksStep();
 }
 
 async function openOnboardingModal(statusData = null, { initialStep = null } = {}) {
   const reqToken = modalCtrl.beginRequest();
   let data, disc;
-  try {
-    [data, disc] = await Promise.all([
-      statusData ? Promise.resolve(statusData) : fetch("/api/status").then((r) => r.json()),
-      fetchDiscovery(),
-    ]);
-  } catch (err) { if (modalCtrl.isCurrent(reqToken)) showToast(`Could not load AI setup: ${err.message || "network error"}`); return; }
+  try { [data, disc] = await Promise.all([statusData ? Promise.resolve(statusData) : fetch("/api/status").then((r) => r.json()), fetchDiscovery()]); }
+  catch (err) { if (modalCtrl.isCurrent(reqToken)) showToast(`Could not load AI setup: ${err.message || "network error"}`); return; }
   if (!modalCtrl.isCurrent(reqToken)) return;
-
   state.llm = data.llm;
   if (data.addons) applyAddonsLiveUpdate(data.addons, data.tts || null, null, {});
   else if (data.tts) { state.tts = data.tts; practiceStudio?.applyStatusSnapshot({ tts: data.tts }); }
-
   const presets = data.llm.presets || {};
-  const detectedItems = (disc.detected_clis || []).map((c) => ({
-    provider: c.provider, label: c.label, sub: c.hint || `Uses local ${c.cli_bin} CLI`,
-    badge: "Use now →", base_url: c.base_url, fast_model: c.fast_model, calibration_model: c.calibration_model,
-  }));
+  const detectedItems = (disc.detected_clis || []).map((c) => ({ provider: c.provider, label: c.label, sub: c.hint || `Uses local ${c.cli_bin} CLI`, badge: "Use now →", base_url: c.base_url, fast_model: c.fast_model, calibration_model: c.calibration_model }));
   for (const k of ["omlx", "ollama", "lmstudio"]) {
     const srv = disc.local_servers?.[k];
     if (srv?.running && !srv.auth_required && srv.models?.length) {
       const m = srv.models[0], p = presets[k] || {};
-      detectedItems.push({
-        provider: k, label: `${p.label || k} (${m})`,
-        sub: `${srv.models.length} local model${srv.models.length === 1 ? "" : "s"} ready offline on your Mac`,
-        badge: "Use offline →", base_url: srv.base_url || p.base_url || "", fast_model: m, calibration_model: m,
-      });
+      detectedItems.push({ provider: k, label: `${p.label || k} (${m})`, sub: `${srv.models.length} local model${srv.models.length === 1 ? "" : "s"} ready offline on your Mac`, badge: "Use offline →", base_url: srv.base_url || p.base_url || "", fast_model: m, calibration_model: m });
     }
   }
-
   const detList = el("onboardDetectedList");
   setHidden("onboardDetectedSection", !detectedItems.length);
   if (detectedItems.length) {
-    detList.innerHTML = detectedItems
-      .map((it, idx) => `<button type="button" class="onboard-detected-btn" data-onboard-detected="${idx}"><div><div class="onboard-detected-title">${escapeHtml(it.label)}</div><div class="onboard-detected-sub">${escapeHtml(it.sub)}</div></div><span class="onboard-detected-badge">${escapeHtml(it.badge)}</span></button>`)
-      .join("");
+    detList.innerHTML = detectedItems.map((it, idx) => `<button type="button" class="onboard-detected-btn" data-onboard-detected="${idx}"><div><div class="onboard-detected-title">${escapeHtml(it.label)}</div><div class="onboard-detected-sub">${escapeHtml(it.sub)}</div></div><span class="onboard-detected-badge">${escapeHtml(it.badge)}</span></button>`).join("");
     detList.onclick = async (ev) => {
-      const btn = ev.target.closest("[data-onboard-detected]");
-      const chosen = btn ? detectedItems[Number(btn.getAttribute("data-onboard-detected"))] : null;
+      const btn = ev.target.closest("[data-onboard-detected]"), chosen = btn ? detectedItems[Number(btn.getAttribute("data-onboard-detected"))] : null;
       if (!chosen) return;
       btn.disabled = true;
-      const res = await postJson("/api/settings/llm", {
-        provider: chosen.provider, base_url: chosen.base_url,
-        fast_model: chosen.fast_model, calibration_model: chosen.calibration_model,
-      });
+      const res = await postJson("/api/settings/llm", { provider: chosen.provider, base_url: chosen.base_url, fast_model: chosen.fast_model, calibration_model: chosen.calibration_model });
       if (res.ok) {
-        const saved = await res.json();
-        state.llm = saved.llm;
-        syncHomeAiPrompt(saved.llm);
-        showToast(`Connected ${chosen.label}.`, 2600);
-        if (shouldPromptVoiceStep()) { btn.disabled = false; setOnboardStep("packs"); }
-        else setModalState("none");
+        const saved = await res.json(); state.llm = saved.llm; syncHomeAiPrompt(saved.llm); showToast(`Connected ${chosen.label}.`, 2600);
+        if (shouldPromptVoiceStep()) { btn.disabled = false; setOnboardStep("packs"); } else setModalState("none");
       } else { btn.disabled = false; showToast("Could not activate provider."); }
     };
   } else detList.innerHTML = "";
-
   const selectCloud = (provKey) => {
     state.onboardProvider = provKey;
-    const p = presets[provKey] || {};
+    const p = presets[provKey] || {}, link = el("onboardSignupLink");
     syncPills("[data-onboard-provider]", "data-onboard-provider", provKey);
     el("onboardApiKeyInput").placeholder = `Paste your ${p.label || provKey} API key`;
     el("onboardProviderHint").textContent = p.hint || "";
-    const link = el("onboardSignupLink");
     if (p.signup_url) { link.href = p.signup_url; link.textContent = provKey === "gemini" ? "Get a free key ↗" : "Get an API key ↗"; link.classList.remove("hidden"); }
     else link.classList.add("hidden");
     setHidden("onboardStatus", true);
@@ -2260,16 +1990,9 @@ async function openOnboardingModal(statusData = null, { initialStep = null } = {
 }
 
 async function testAndSaveOnboardingKey() {
-  const token = modalCtrl.currentToken;
-  const provKey = state.onboardProvider || "gemini";
-  const p = state.llm?.presets?.[provKey] || {};
-  const apiKey = el("onboardApiKeyInput").value.trim();
-  const statusEl = el("onboardStatus");
+  const token = modalCtrl.currentToken, provKey = state.onboardProvider || "gemini", p = state.llm?.presets?.[provKey] || {}, apiKey = el("onboardApiKeyInput").value.trim(), statusEl = el("onboardStatus"), btn = el("onboardTestSaveBtn");
   if (!apiKey) { showInlineTestResult(statusEl, { ok: false, hint: `Paste your ${p.label || provKey} API key first.` }); return; }
-  const btn = el("onboardTestSaveBtn");
-  setBtnBusy(btn, true, "Testing…");
-  statusEl.classList.remove("hidden", "is-ok", "is-err");
-  statusEl.textContent = `Testing ${p.label || provKey}…`;
+  setBtnBusy(btn, true, "Testing…"); statusEl.classList.remove("hidden", "is-ok", "is-err"); statusEl.textContent = `Testing ${p.label || provKey}…`;
   const payload = { provider: provKey, base_url: p.base_url || "", fast_model: p.fast_model || "", calibration_model: p.calibration_model || "", api_key: apiKey };
   try {
     const result = await (await postJson("/api/settings/llm/test", payload)).json();
@@ -2277,14 +2000,11 @@ async function testAndSaveOnboardingKey() {
     if (!result.ok) return;
     const saveRes = await postJson("/api/settings/llm", payload);
     if (saveRes.ok) {
-      const saved = await saveRes.json();
-      state.llm = saved.llm;
-      syncHomeAiPrompt(saved.llm);
+      const saved = await saveRes.json(); state.llm = saved.llm; syncHomeAiPrompt(saved.llm);
       setTimeout(() => {
         if (!modalCtrl.isCurrent(token) || state.modalState !== "onboarding") return;
         showToast(`${p.label || provKey} connected and ready.`, 2600);
-        if (shouldPromptVoiceStep()) setOnboardStep("packs");
-        else modalCtrl.closeIf("onboarding", token);
+        if (shouldPromptVoiceStep()) setOnboardStep("packs"); else modalCtrl.closeIf("onboarding", token);
       }, 450);
     }
   } catch (err) { showInlineTestResult(statusEl, { ok: false, error: err.message || "Network error" }); }
@@ -2295,15 +2015,11 @@ async function skipOnboardingTranscriptOnly() {
   try {
     const res = await postJson("/api/settings/llm", { provider: "none", base_url: "", fast_model: "", calibration_model: "" });
     if (res.ok) {
-      const saved = await res.json();
-      state.llm = saved.llm;
-      syncHomeAiPrompt(saved.llm);
-      setModalState("none");
+      const saved = await res.json(); state.llm = saved.llm; syncHomeAiPrompt(saved.llm); setModalState("none");
       showToast("Transcript-only mode enabled. You can connect an AI anytime in Settings.", 3200);
       return;
     }
-    console.warn("[onboarding] Failed to persist transcript-only mode:", res.status);
-  } catch (err) { console.warn("[onboarding] Failed to persist transcript-only mode:", err); }
+  } catch {}
   setModalState("none");
   showToast("Couldn't save transcript-only preference — you can update it anytime in Settings.", 3600);
 }
@@ -2315,17 +2031,11 @@ async function checkInitialOnboarding() {
     const res = await fetch("/api/status");
     if (!res.ok) return;
     const data = await res.json();
-    state.llm = data.llm;
-    state.addons = data.addons || state.addons;
-    state.tts = data.tts || state.tts;
+    state.llm = data.llm; state.addons = data.addons || state.addons; state.tts = data.tts || state.tts;
     if (data.diarizer) { state.diarizer = data.diarizer; renderSpeakerToggle(); }
-    syncHomeAiPrompt(data.llm);
-    profileAddons?.applyStatusSnapshot(data);
-    practiceStudio?.applyStatusSnapshot(data);
-    practiceStudio?.refreshPracticeHistory();
-    if (data.llm?.needs_onboarding && state.modalState === "none") {
-      await openOnboardingModal(data, { initialStep: "ai" });
-    } else if (shouldPromptVoiceStep() && state.modalState === "none") {
+    syncHomeAiPrompt(data.llm); profileAddons?.applyStatusSnapshot(data); practiceStudio?.applyStatusSnapshot(data); practiceStudio?.refreshPracticeHistory();
+    if (data.llm?.needs_onboarding && state.modalState === "none") await openOnboardingModal(data, { initialStep: "ai" });
+    else if (shouldPromptVoiceStep() && state.modalState === "none") {
       let seen = false;
       try { seen = window.localStorage?.getItem("mockery_onboard_packs_seen") === "1"; } catch {}
       if (!seen) await openOnboardingModal(data, { initialStep: "packs" });
@@ -2333,36 +2043,25 @@ async function checkInitialOnboarding() {
   } catch {}
 }
 
-/* ---------------- Saved Sessions & History ---------------- */
-
 function fmtDayLabel(isoStr) {
   const d = new Date(isoStr);
   if (Number.isNaN(d.getTime())) return "Earlier";
-  const startOf = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const days = Math.round((startOf(new Date()) - startOf(d)) / 86400000);
+  const sod = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((sod(new Date()) - sod(d)) / 86400000);
   return days <= 0 ? "Today" : days === 1 ? "Yesterday" : d.toLocaleDateString(undefined, { month: "long", day: "numeric" });
 }
-
 function fmtDurationShort(seconds) {
   const total = Math.max(0, Number(seconds) || 0);
   if (total < 60) return "<1m";
   const mins = Math.round(total / 60);
-  if (mins < 60) return `${mins}m`;
-  return mins % 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${Math.floor(mins / 60)}h`;
+  return mins < 60 ? `${mins}m` : mins % 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${Math.floor(mins / 60)}h`;
 }
-
 function sessionMetaParts(s, { withDay = false } = {}) {
-  const d = new Date(s.created_at_iso);
-  const clock = Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  const cards = Number(s.qa_count) || 0;
-  const main = [TYPE_SHORT_LABELS[s.interview_type] || s.interview_type, cards > 0 ? `${cards} card${cards === 1 ? "" : "s"}` : "No cards", fmtDurationShort(s.duration_seconds)]
-    .filter(Boolean).join(" · ");
+  const d = new Date(s.created_at_iso), clock = Number.isNaN(d.getTime()) ? "" : d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }), cards = Number(s.qa_count) || 0;
+  const main = [TYPE_SHORT_LABELS[s.interview_type] || s.interview_type, cards > 0 ? `${cards} card${cards === 1 ? "" : "s"}` : "No cards", fmtDurationShort(s.duration_seconds)].filter(Boolean).join(" · ");
   return { main, time: withDay && clock ? `${fmtDayLabel(s.created_at_iso)}, ${clock}` : clock };
 }
-
-const sessionDotHtml = (s) =>
-  s.has_calibration ? `<span class="session-dot" role="img" aria-label="Calibrated" title="Calibrated — the verdict and audit are saved"></span>` : "";
-
+const sessionDotHtml = (s) => s.has_calibration ? `<span class="session-dot" role="img" aria-label="Calibrated" title="Calibrated — the verdict and audit are saved"></span>` : "";
 const fetchSavedSessions = async () => (await (await fetch("/api/sessions")).json()).sessions || [];
 
 async function refreshHomeSessions() {
@@ -2373,10 +2072,8 @@ async function refreshHomeSessions() {
   if (!sessions.length) { list.innerHTML = `<div class="home-empty">Interviews you run are kept here.</div>`; return; }
   let lastDay = null;
   list.innerHTML = sessions.map((s) => {
-    const day = fmtDayLabel(s.created_at_iso);
-    const headHtml = day !== lastDay ? `<div class="home-group">${escapeHtml(day)}</div>` : "";
+    const day = fmtDayLabel(s.created_at_iso), headHtml = day !== lastDay ? `<div class="home-group">${escapeHtml(day)}</div>` : "", meta = sessionMetaParts(s);
     lastDay = day;
-    const meta = sessionMetaParts(s);
     return `${headHtml}<button type="button" class="home-item" data-load-session="${escapeHtml(s.id)}"><span class="home-item-top"><span class="home-item-title">${escapeHtml(s.role_title || "Untitled interview")}</span>${sessionDotHtml(s)}</span><span class="home-item-meta"><span class="session-meta-main">${escapeHtml(meta.main)}</span><span class="session-time">${escapeHtml(meta.time)}</span></span></button>`;
   }).join("");
 }
@@ -2388,78 +2085,39 @@ async function openHistoryModal() {
   try { sessions = await fetchSavedSessions(); }
   catch (err) { if (modalCtrl.isCurrent(reqToken)) showToast(`Could not load interview history: ${err.message || "network error"}`); return; }
   if (!modalCtrl.isCurrent(reqToken)) return;
-  const list = el("historyList");
-  list.innerHTML = !sessions.length
-    ? `<div class="history-empty">No interviews saved yet.</div>`
-    : sessions.map((s) => {
-        const meta = sessionMetaParts(s, { withDay: true });
-        const enc = encodeURIComponent(s.id);
-        return `<div class="history-item"><button type="button" class="history-open" data-load-session="${escapeHtml(s.id)}"><span class="history-top"><span class="history-title">${escapeHtml(s.role_title || "Untitled interview")}</span>${sessionDotHtml(s)}</span><span class="history-meta">${escapeHtml([meta.time, meta.main].filter(Boolean).join(" · "))}</span></button><span class="history-actions"><a class="link-quiet" href="/api/sessions/${enc}/markdown?audience=interviewer" title="Download the full debrief as Markdown">Debrief</a><a class="link-quiet" href="/api/sessions/${enc}/markdown?audience=candidate" title="Download a clean transcript for the candidate">Candidate copy</a></span></div>`;
-      }).join("");
+  el("historyList").innerHTML = !sessions.length ? `<div class="history-empty">No interviews saved yet.</div>` : sessions.map((s) => {
+    const meta = sessionMetaParts(s, { withDay: true }), enc = encodeURIComponent(s.id);
+    return `<div class="history-item"><button type="button" class="history-open" data-load-session="${escapeHtml(s.id)}"><span class="history-top"><span class="history-title">${escapeHtml(s.role_title || "Untitled interview")}</span>${sessionDotHtml(s)}</span><span class="history-meta">${escapeHtml([meta.time, meta.main].filter(Boolean).join(" · "))}</span></button><span class="history-actions"><a class="link-quiet" href="/api/sessions/${enc}/markdown?audience=interviewer" title="Download the full debrief as Markdown">Debrief</a><a class="link-quiet" href="/api/sessions/${enc}/markdown?audience=candidate" title="Download a clean transcript for the candidate">Candidate copy</a></span></div>`;
+  }).join("");
   setModalState("history", { reqToken, event: "open_history" });
 }
 
 async function loadSavedSession(id) {
   if (!id || state.loadingSavedSession) return;
-  if (!allowedEventsSet().has("load_historical_session") || state.captureState !== "idle") {
-    showToast("End the recording before opening another interview.");
-    return;
-  }
+  if (!allowedEventsSet().has("load_historical_session") || state.captureState !== "idle") { showToast("End the recording before opening another interview."); return; }
   state.loadingSavedSession = true;
   clientMachines.beginOp("load_saved_session", { sessionId: id });
   try {
     if (state.practiceActive && practiceStudio?.exitPracticeToHome) await practiceStudio.exitPracticeToHome();
     const res = await fetch(`/api/sessions/${encodeURIComponent(id)}/load`, { method: "POST" });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      showToast(formatApiDetail(err.detail, "Could not open that interview."));
-      return;
-    }
-    const data = await res.json();
-    state.session = data.session;
-    state.optimisticBackup = null;
-    state.activeCitationUttId = null;
-    state.editingSelfRating = false;
-    state.baseElapsedMs = data.session.live_elapsed_ms || 0;
-    renderTimerPill(state.baseElapsedMs / 1000);
-    const qas = state.session.qa_groups_resolved || [];
-    state.selectedQaId = qas.length ? qas[0].id : null;
-    syncConfigInputsFromSession();
-    renderWorkspaceMode();
-    renderSpeakerToggle();
-    renderPhaseAndControls();
-    renderQAList();
-    el("qaList").scrollTop = 0;
-    updateJumpToBottomVisibility();
-    renderProbesPanel();
-    renderCalibrationPanel();
-    renderMetricsBar();
+    if (!res.ok) { showToast(formatApiDetail((await res.json().catch(() => ({}))).detail, "Could not open that interview.")); return; }
+    const data = await res.json(), qas = data.session.qa_groups_resolved || [];
+    Object.assign(state, { session: data.session, optimisticBackup: null, activeCitationUttId: null, editingSelfRating: false, baseElapsedMs: data.session.live_elapsed_ms || 0, selectedQaId: qas.length ? qas[0].id : null });
+    renderTimerPill(state.baseElapsedMs / 1000); syncConfigInputsFromSession(); renderWorkspaceMode(); renderSpeakerToggle(); renderPhaseAndControls(); renderQAList();
+    el("qaList").scrollTop = 0; updateJumpToBottomVisibility(); renderProbesPanel(); renderCalibrationPanel(); renderMetricsBar();
     activateRightTab(state.session.calibration_markdown ? "calibration" : "probes");
     setModalState("none", { event: "loaded_saved_session" });
   } catch (err) { showToast(`Could not open that interview: ${err.message || "network error"}`); }
   finally { state.loadingSavedSession = false; clientMachines.endOp("load_saved_session"); }
 }
 
-/* ---------------- Event Listeners & Hotkeys ---------------- */
-
-const currentConfigPayload = () => ({
-  role_title: el("roleInput").value, interview_type: el("typeSelect").value,
-  mode: el("modeSelect").value, rubric_notes: el("rubricInput").value,
-  save_raw_audio: el("saveAudioCheckbox").checked,
-});
-
-function pushSessionConfig() {
-  updateContextSummaryChip();
-  renderWorkspaceMode();
-  sendCmd({ type: "configure_session", config: currentConfigPayload() });
-}
+const currentConfigPayload = () => ({ role_title: el("roleInput").value, interview_type: el("typeSelect").value, mode: el("modeSelect").value, rubric_notes: el("rubricInput").value, save_raw_audio: el("saveAudioCheckbox").checked });
+function pushSessionConfig() { updateContextSummaryChip(); renderWorkspaceMode(); sendCmd({ type: "configure_session", config: currentConfigPayload() }); }
 
 function selectAndJumpToQa(qaId) {
   state.selectedQaId = qaId;
-  renderPhaseNavStrip(state.session?.qa_groups_resolved || []);
-  renderProbesPanel();
-  const container = el("qaList");
-  const card = container.querySelector(`[data-qa-card="${CSS.escape(qaId)}"]`);
+  renderPhaseNavStrip(state.session?.qa_groups_resolved || []); renderProbesPanel();
+  const container = el("qaList"), card = container.querySelector(`[data-qa-card="${CSS.escape(qaId)}"]`);
   if (!card) return;
   for (const c of container.querySelectorAll(".qa-card.selected")) c.classList.remove("selected");
   card.classList.add("selected");
@@ -2472,247 +2130,144 @@ function bindRoleHeadline(field) {
   const native = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value");
   const sizesItself = typeof CSS !== "undefined" && CSS.supports?.("field-sizing", "content");
   const fit = () => {
-    const len = native.get.call(field).trim().length;
-    const tier = len > 84 ? "sm" : len > 60 ? "md" : "";
-    if (tier) field.dataset.fit = tier;
-    else delete field.dataset.fit;
-    if (sizesItself) return;
-    field.style.height = "auto";
-    field.style.height = field.scrollHeight ? `${field.scrollHeight}px` : "";
+    const len = native.get.call(field).trim().length, tier = len > 84 ? "sm" : len > 60 ? "md" : "";
+    if (tier) field.dataset.fit = tier; else delete field.dataset.fit;
+    if (!sizesItself) { field.style.height = "auto"; field.style.height = field.scrollHeight ? `${field.scrollHeight}px` : ""; }
   };
-  Object.defineProperty(field, "value", {
-    configurable: true,
-    get: () => native.get.call(field),
-    set: (next) => { native.set.call(field, String(next ?? "").replace(/\s*[\r\n]+\s*/g, " ")); fit(); },
-  });
+  Object.defineProperty(field, "value", { configurable: true, get: () => native.get.call(field), set: (next) => { native.set.call(field, String(next ?? "").replace(/\s*[\r\n]+\s*/g, " ")); fit(); } });
   field.addEventListener("keydown", (ev) => { if (ev.key === "Enter" && !ev.isComposing) { ev.preventDefault(); field.blur(); } });
-  field.addEventListener("input", () => {
-    const raw = native.get.call(field);
-    if (/[\r\n]/.test(raw)) { const c = field.selectionStart; field.value = raw; field.setSelectionRange(c, c); }
-    else fit();
-  });
+  field.addEventListener("input", () => { const raw = native.get.call(field); if (/[\r\n]/.test(raw)) { const c = field.selectionStart; field.value = raw; field.setSelectionRange(c, c); } else fit(); });
   if (!sizesItself && typeof ResizeObserver === "function") new ResizeObserver(fit).observe(field.parentElement || field);
   fit();
 }
 
 function initEvents() {
-  el("startCaptureBtn").onclick = el("setupStartBtn").onclick = startCapture;
-  el("stopCaptureBtn").onclick = () => stopCaptureSession({ flush: true });
-  el("setupSimulateBtn").onclick = () => {
-    state.forceWorkspace = state.simulatorOpen = true;
-    setHidden("manualForm", false);
-    el("toggleSimulatorLabel").textContent = "Stop typing turns by hand";
-    renderWorkspaceMode();
-    el("manualTextInput").focus();
+  const onClick = (id, fn) => el(id)?.addEventListener("click", fn);
+  const exportMd = (audience) => () => {
+    closeAllPopovers();
+    if (!state.session?.id) return;
+    const a = Object.assign(document.createElement("a"), { href: `/api/sessions/${encodeURIComponent(state.session.id)}/markdown?audience=${audience}`, download: "" });
+    document.body.appendChild(a); a.click(); a.remove();
   };
+  for (const [id, fn] of [
+    ["startCaptureBtn", startCapture], ["setupStartBtn", startCapture], ["stopCaptureBtn", () => stopCaptureSession({ flush: true })],
+    ["setupSimulateBtn", () => { state.forceWorkspace = state.simulatorOpen = true; setHidden("manualForm", false); el("toggleSimulatorLabel").textContent = "Stop typing turns by hand"; renderWorkspaceMode(); el("manualTextInput").focus(); }],
+    ["speakerToggleBtn", () => sendCmd({ type: "set_manual_speaker", speaker: state.manualSpeaker === "interviewer" ? "candidate" : "interviewer" })],
+    ["swapAllSpeakersBtn", () => { closeAllPopovers(); sendCmd({ type: "swap_all_speakers" }); }],
+    ["menuSwapSpeakersBtn", () => { closeAllPopovers(); sendCmd({ type: "swap_all_speakers" }); }],
+    ["newCardBtn", () => sendCmd({ type: "force_new_card" })], ["regroupBtn", () => { closeAllPopovers(); sendCmd({ type: "regroup_cards" }); }],
+    ["jumpToBottomBtn", () => el("qaList").scrollTo({ top: el("qaList").scrollHeight, behavior: "smooth" })],
+    ["toggleSimulatorBtn", () => { closeAllPopovers(); state.simulatorOpen = !state.simulatorOpen; setHidden("manualForm", !state.simulatorOpen); el("toggleSimulatorLabel").textContent = state.simulatorOpen ? "Stop typing turns by hand" : "Type turns by hand"; renderQAList(); if (state.simulatorOpen) el("manualTextInput").focus(); }],
+    ["toggleWideCalibBtn", () => { state.wideCopilot = !state.wideCopilot; el("workspaceGrid").classList.toggle("wide-copilot", state.wideCopilot); const hint = state.wideCopilot ? "Narrow this pane" : "Widen this pane"; el("toggleWideCalibBtn").title = hint; el("toggleWideCalibBtn").setAttribute("aria-label", hint); }],
+    ["editSelfRatingBtn", () => { state.editingSelfRating = true; renderCalibrationPanel(); }],
+    ["collapseSelfRatingBtn", () => { state.editingSelfRating = false; renderCalibrationPanel(); }],
+    ["runCalibrationBtn", () => { state.editingSelfRating = false; sendCmd({ type: "generate_calibration", regroup_first: true, rating: { hire_signal: el("selfHireSignal").value, perceived_level: el("selfLevelInput").value.trim(), gut_rationale: el("selfRationaleInput").value.trim(), biggest_concern: el("selfConcernInput").value.trim() } }); }],
+    ["exportInterviewerMdBtn", exportMd("interviewer")], ["exportCandidateMdBtn", exportMd("candidate")],
+    ["tabProbes", () => activateRightTab("probes")], ["tabCalibration", () => activateRightTab("calibration")],
+    ["settingsBtn", openSettingsModal], ["saveSettingsBtn", saveSettings], ["testLlmBtn", testSettingsConnection], ["openDataDirBtn", openDataDirectory],
+    ["closeSettingsBtn", () => setModalState("none")], ["cancelSettingsBtn", () => setModalState("none")], ["closeHistoryBtn", () => setModalState("none")],
+    ["homeSetupAiBtn", () => openOnboardingModal()], ["closeOnboardingBtn", () => setModalState("none")], ["onboardDoneBtn", () => setModalState("none")],
+    ["onboardTestSaveBtn", testAndSaveOnboardingKey], ["onboardSkipBtn", skipOnboardingTranscriptOnly],
+    ["onboardNextStepBtn", () => setOnboardStep("packs")], ["onboardBackBtn", () => setOnboardStep("ai")], ["historyBtn", openHistoryModal],
+  ]) onClick(id, fn);
 
   bindRoleHeadline(el("setupRoleInput"));
-  el("setupRoleInput").oninput = () => {
-    if (practiceStudio?.isHomePracticeMode?.()) return;
-    el("roleInput").value = el("setupRoleInput").value;
-    updateContextSummaryChip();
-  };
+  el("setupRoleInput").oninput = () => { if (!practiceStudio?.isHomePracticeMode?.()) { el("roleInput").value = el("setupRoleInput").value; updateContextSummaryChip(); } };
   el("setupRoleInput").onchange = () => { if (!practiceStudio?.isHomePracticeMode?.()) pushSessionConfig(); };
   el("roleInput").oninput = () => { el("setupRoleInput").value = el("roleInput").value; updateContextSummaryChip(); };
-  el("roleInput").onchange = pushSessionConfig;
+  el("roleInput").onchange = el("typeSelect").onchange = pushSessionConfig;
   el("setupRubricInput").onchange = () => { el("rubricInput").value = el("setupRubricInput").value; pushSessionConfig(); };
   el("rubricInput").onchange = () => { el("setupRubricInput").value = el("rubricInput").value; pushSessionConfig(); };
+  el("saveAudioCheckbox").onchange = () => { el("setupSaveAudioProxy").checked = el("saveAudioCheckbox").checked; pushSessionConfig(); };
+  el("setupSaveAudioProxy").onchange = () => { el("saveAudioCheckbox").checked = el("setupSaveAudioProxy").checked; pushSessionConfig(); };
+  el("modeSelect").onchange = () => { renderSpeakerToggle(); pushSessionConfig(); };
+  el("llmFastModelInput").oninput = el("llmCalibModelInput").oninput = () => syncModelChoosers();
 
   el("setupTypePills").onclick = (ev) => {
     const btn = ev.target.closest("[data-setup-type]");
     if (!btn) return;
-    if (practiceStudio?.isHomePracticeMode?.()) {
-      syncPills("#setupTypePills [data-setup-type]", "data-setup-type", btn.getAttribute("data-setup-type"), { ariaPressed: true });
-      practiceStudio.refreshQuestionPicker?.();
-      return;
-    }
-    el("typeSelect").value = btn.getAttribute("data-setup-type");
-    pushSessionConfig();
+    if (practiceStudio?.isHomePracticeMode?.()) { syncPills("#setupTypePills [data-setup-type]", "data-setup-type", btn.getAttribute("data-setup-type"), { ariaPressed: true }); practiceStudio.refreshQuestionPicker?.(); return; }
+    el("typeSelect").value = btn.getAttribute("data-setup-type"); pushSessionConfig();
   };
-  el("setupModePills").onclick = (ev) => {
-    const btn = ev.target.closest("[data-setup-mode]");
-    if (!btn) return;
-    el("modeSelect").value = btn.getAttribute("data-setup-mode");
-    renderSpeakerToggle();
-    pushSessionConfig();
-  };
-  el("saveAudioCheckbox").onchange = () => { el("setupSaveAudioProxy").checked = el("saveAudioCheckbox").checked; pushSessionConfig(); };
-  el("setupSaveAudioProxy").onchange = () => { el("saveAudioCheckbox").checked = el("setupSaveAudioProxy").checked; pushSessionConfig(); };
+  el("setupModePills").onclick = (ev) => { const b = ev.target.closest("[data-setup-mode]"); if (b) { el("modeSelect").value = b.getAttribute("data-setup-mode"); renderSpeakerToggle(); pushSessionConfig(); } };
 
-  for (const [btnId, popId] of POPOVER_PAIRS) {
-    el(btnId)?.addEventListener("click", (ev) => {
-      ev.stopPropagation();
-      const pop = el(popId);
-      if (!pop) return;
-      const open = pop.classList.contains("hidden");
-      closeAllPopovers();
-      if (open) {
-        pop.classList.remove("hidden");
-        el(btnId)?.setAttribute("aria-expanded", "true");
-        if (popId === "downloadsPopover") renderDownloadsTray();
-      }
-    });
-  }
-  el("downloadsPopoverList")?.addEventListener("click", (ev) => {
-    const c = ev.target.closest("[data-dl-cancel]");
-    if (c) { profileAddons?.cancelPack(c.getAttribute("data-dl-cancel")); return; }
-    const r = ev.target.closest("[data-dl-retry]");
-    if (r) { const id = r.getAttribute("data-dl-retry"); recentDownloads.delete(id); profileAddons?.installPack(id); return; }
-    const d = ev.target.closest("[data-dl-dismiss]");
-    if (d) { recentDownloads.delete(d.getAttribute("data-dl-dismiss")); renderDownloadsTray(); }
+  for (const [btnId, popId] of POPOVER_PAIRS) onClick(btnId, (ev) => {
+    ev.stopPropagation();
+    const pop = el(popId);
+    if (!pop) return;
+    const open = pop.classList.contains("hidden");
+    closeAllPopovers();
+    if (open) { pop.classList.remove("hidden"); el(btnId)?.setAttribute("aria-expanded", "true"); if (popId === "downloadsPopover") renderDownloadsTray(); }
+  });
+  onClick("downloadsPopoverList", (ev) => {
+    const c = ev.target.closest("[data-dl-cancel]"), r = ev.target.closest("[data-dl-retry]"), d = ev.target.closest("[data-dl-dismiss]");
+    if (c) profileAddons?.cancelPack(c.getAttribute("data-dl-cancel"));
+    else if (r) { const id = r.getAttribute("data-dl-retry"); recentDownloads.delete(id); profileAddons?.installPack(id); }
+    else if (d) { recentDownloads.delete(d.getAttribute("data-dl-dismiss")); renderDownloadsTray(); }
   });
   document.addEventListener("click", (ev) => { if (!ev.target.closest(".popover-anchor")) closeAllPopovers(); });
 
-  el("modeSelect").onchange = () => { renderSpeakerToggle(); pushSessionConfig(); };
-  el("typeSelect").onchange = pushSessionConfig;
-  el("speakerToggleBtn").onclick = () => sendCmd({ type: "set_manual_speaker", speaker: state.manualSpeaker === "interviewer" ? "candidate" : "interviewer" });
-  el("swapAllSpeakersBtn").onclick = el("menuSwapSpeakersBtn").onclick = () => { closeAllPopovers(); sendCmd({ type: "swap_all_speakers" }); };
-
-  el("newSessionBtn").onclick = async () => {
+  onClick("newSessionBtn", async () => {
     if (state.startingNewSession) return;
     state.startingNewSession = true;
     try {
       closeAllPopovers();
-      state.pendingNewSession = true;
-      state.forceWorkspace = state.editingSelfRating = false;
-      state.activeCitationUttId = state.selectedQaId = state.localSegmentStartedAt = null;
+      Object.assign(state, { pendingNewSession: true, forceWorkspace: false, editingSelfRating: false, activeCitationUttId: null, selectedQaId: null, localSegmentStartedAt: null, baseElapsedMs: 0, searchQuery: "" });
       if (state.captureState === "streaming") await stopCaptureSession({ flush: true });
-      state.baseElapsedMs = 0;
-      state.searchQuery = el("transcriptSearchInput").value = "";
-      renderTimerPill(0);
-      activateRightTab("probes");
+      el("transcriptSearchInput").value = ""; renderTimerPill(0); activateRightTab("probes");
       sendCmd({ type: "new_session", config: currentConfigPayload() });
     } finally { state.startingNewSession = false; }
-  };
-
-  el("newCardBtn").onclick = () => sendCmd({ type: "force_new_card" });
-  el("regroupBtn").onclick = () => { closeAllPopovers(); sendCmd({ type: "regroup_cards" }); };
-  el("toggleSearchBtn").onclick = () => {
+  });
+  onClick("toggleSearchBtn", () => {
     const opening = el("searchWrap").classList.contains("hidden");
     setHidden("searchWrap", !opening);
-    if (opening) el("transcriptSearchInput").focus();
-    else { state.searchQuery = el("transcriptSearchInput").value = ""; renderQAList(); }
-  };
+    if (opening) el("transcriptSearchInput").focus(); else { state.searchQuery = el("transcriptSearchInput").value = ""; renderQAList(); }
+  });
   el("transcriptSearchInput").oninput = (ev) => { state.searchQuery = ev.target.value; renderQAList(); };
   el("phaseNavStrip").onclick = (ev) => { const b = ev.target.closest("[data-jump-qa]"); if (b) selectAndJumpToQa(b.getAttribute("data-jump-qa")); };
   el("qaList").addEventListener("scroll", updateJumpToBottomVisibility, { passive: true });
-  el("jumpToBottomBtn").onclick = () => el("qaList").scrollTo({ top: el("qaList").scrollHeight, behavior: "smooth" });
-  el("toggleSimulatorBtn").onclick = () => {
-    closeAllPopovers();
-    state.simulatorOpen = !state.simulatorOpen;
-    setHidden("manualForm", !state.simulatorOpen);
-    el("toggleSimulatorLabel").textContent = state.simulatorOpen ? "Stop typing turns by hand" : "Type turns by hand";
-    renderQAList();
-    if (state.simulatorOpen) el("manualTextInput").focus();
-  };
-  el("toggleWideCalibBtn").onclick = () => {
-    state.wideCopilot = !state.wideCopilot;
-    el("workspaceGrid").classList.toggle("wide-copilot", state.wideCopilot);
-    const hint = state.wideCopilot ? "Narrow this pane" : "Widen this pane";
-    el("toggleWideCalibBtn").title = hint;
-    el("toggleWideCalibBtn").setAttribute("aria-label", hint);
-  };
-  el("diveDeeperBtn").onclick = () => {
+  onClick("diveDeeperBtn", () => {
     if (!state.selectedQaId) return;
     const qa = (state.session?.qa_groups_resolved || []).find((q) => q.id === state.selectedQaId);
     sendCmd({ type: "dive_deeper", qa_id: state.selectedQaId, force_refresh: Boolean(qa?.dive_deeper_history?.length) });
-  };
+  });
   el("probesContent").onclick = async (ev) => {
-    if (ev.target.closest("[data-trigger-dive]")) {
-      if (state.selectedQaId) sendCmd({ type: "dive_deeper", qa_id: state.selectedQaId, force_refresh: false });
-      return;
-    }
-    const copyBtn = ev.target.closest("[data-probe-copy]");
+    if (ev.target.closest("[data-trigger-dive]")) { if (state.selectedQaId) sendCmd({ type: "dive_deeper", qa_id: state.selectedQaId, force_refresh: false }); return; }
+    const copyBtn = ev.target.closest("[data-probe-copy]"), probe = ev.target.closest("[data-probe-asked]");
     if (copyBtn) {
-      try {
-        await navigator.clipboard.writeText(copyBtn.getAttribute("data-probe-copy") || "");
-        copyBtn.classList.add("is-copied");
-        copyBtn.innerHTML = ICON_CHECK;
-        setTimeout(() => { copyBtn.classList.remove("is-copied"); copyBtn.innerHTML = ICON_COPY; }, 1200);
-      } catch { showToast("Could not copy to the clipboard."); }
-      return;
-    }
-    const probe = ev.target.closest("[data-probe-asked]");
-    if (probe) toggleProbeAsked(probe.getAttribute("data-probe-asked"));
+      try { await navigator.clipboard.writeText(copyBtn.getAttribute("data-probe-copy") || ""); copyBtn.classList.add("is-copied"); copyBtn.innerHTML = ICON_CHECK; setTimeout(() => { copyBtn.classList.remove("is-copied"); copyBtn.innerHTML = ICON_COPY; }, 1200); }
+      catch { showToast("Could not copy to the clipboard."); }
+    } else if (probe) toggleProbeAsked(probe.getAttribute("data-probe-asked"));
   };
   el("probesContent").addEventListener("keydown", (ev) => {
     if (ev.key !== "Enter" && ev.key !== " ") return;
     const probe = ev.target.closest?.("[data-probe-asked]");
     if (probe && ev.target === probe) { ev.preventDefault(); toggleProbeAsked(probe.getAttribute("data-probe-asked")); }
   });
-
   el("hireSignalPills").onclick = (ev) => { const b = ev.target.closest("[data-signal]"); if (b) setHireSignalValue(b.getAttribute("data-signal")); };
-  el("editSelfRatingBtn").onclick = () => { state.editingSelfRating = true; renderCalibrationPanel(); };
-  el("collapseSelfRatingBtn").onclick = () => { state.editingSelfRating = false; renderCalibrationPanel(); };
-  el("runCalibrationBtn").onclick = () => {
-    state.editingSelfRating = false;
-    sendCmd({
-      type: "generate_calibration", regroup_first: true,
-      rating: {
-        hire_signal: el("selfHireSignal").value, perceived_level: el("selfLevelInput").value.trim(),
-        gut_rationale: el("selfRationaleInput").value.trim(), biggest_concern: el("selfConcernInput").value.trim(),
-      },
-    });
-  };
-  el("copyCalibrationBtn").onclick = async () => {
+  onClick("copyCalibrationBtn", async () => {
     const md = state.session?.calibration_markdown;
     if (!md) return;
-    try {
-      await navigator.clipboard.writeText(md);
-      const btn = el("copyCalibrationBtn");
-      btn.textContent = "Copied";
-      setTimeout(() => { btn.textContent = "Copy as Markdown"; }, 1400);
-    } catch { showToast("Could not copy to the clipboard."); }
-  };
+    try { await navigator.clipboard.writeText(md); const btn = el("copyCalibrationBtn"); btn.textContent = "Copied"; setTimeout(() => { btn.textContent = "Copy as Markdown"; }, 1400); }
+    catch { showToast("Could not copy to the clipboard."); }
+  });
   el("calibrationOutput").onclick = (ev) => { const b = ev.target.closest("[data-cite-utt]"); if (b) jumpToUtteranceCitation(b.getAttribute("data-cite-utt"), b); };
-  const sectionNav = el("reportSectionNav");
-  if (sectionNav) {
-    sectionNav.onclick = (ev) => {
-      const btn = ev.target.closest("[data-scroll-sec]");
-      if (!btn) return;
-      const target = el(btn.getAttribute("data-scroll-sec"));
-      if (target) { state.navLockUntil = Date.now() + 900; target.scrollIntoView({ behavior: "smooth", block: "start" }); }
-      for (const pill of sectionNav.querySelectorAll(".report-nav-link")) {
-        const on = pill === btn;
-        pill.classList.toggle("active", on);
-        pill.setAttribute("aria-selected", String(on));
-      }
-    };
-  }
+  onClick("reportSectionNav", (ev) => {
+    const btn = ev.target.closest("[data-scroll-sec]"), nav = el("reportSectionNav");
+    if (!btn) return;
+    const target = el(btn.getAttribute("data-scroll-sec"));
+    if (target) { state.navLockUntil = Date.now() + 900; target.scrollIntoView({ behavior: "smooth", block: "start" }); }
+    for (const pill of nav.querySelectorAll(".report-nav-link")) { const on = pill === btn; pill.classList.toggle("active", on); pill.setAttribute("aria-selected", String(on)); }
+  });
   el("calibrationView").addEventListener("scroll", syncReportNavToScroll, { passive: true });
-  el("phaseSignalsStrip")?.addEventListener("click", (ev) => {
+  onClick("phaseSignalsStrip", (ev) => {
     const badge = ev.target.closest("[data-jump-badge]")?.getAttribute("data-jump-badge")?.toUpperCase();
     const match = badge && (state.session?.qa_groups_resolved || []).find((q) => (q.badge || "").toUpperCase() === badge);
     if (match) selectAndJumpToQa(match.id);
   });
-
-  const exportMd = (audience) => () => {
-    closeAllPopovers();
-    if (!state.session?.id) return;
-    const a = document.createElement("a");
-    a.href = `/api/sessions/${encodeURIComponent(state.session.id)}/markdown?audience=${audience}`;
-    a.download = "";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  };
-  el("exportInterviewerMdBtn").onclick = exportMd("interviewer");
-  el("exportCandidateMdBtn").onclick = exportMd("candidate");
-  el("tabProbes").onclick = () => activateRightTab("probes");
-  el("tabCalibration").onclick = () => activateRightTab("calibration");
-
-  // Settings, Onboarding & History Modals
-  el("settingsBtn").onclick = openSettingsModal;
-  el("closeSettingsBtn").onclick = el("cancelSettingsBtn").onclick = el("closeHistoryBtn").onclick = () => setModalState("none");
-  el("saveSettingsBtn").onclick = saveSettings;
-  el("testLlmBtn").onclick = testSettingsConnection;
-  el("openDataDirBtn").onclick = openDataDirectory;
-  el("llmFastModelInput").oninput = el("llmCalibModelInput").oninput = () => syncModelChoosers();
   el("settingsModal").onclick = (ev) => {
     if (ev.target === el("settingsModal")) { setModalState("none"); return; }
-    const chip = ev.target.closest("[data-chip-val], [data-chip-custom]");
-    const group = chip?.closest("[data-target-input]");
-    const input = el(group?.getAttribute("data-target-input"));
+    const chip = ev.target.closest("[data-chip-val], [data-chip-custom]"), group = chip?.closest("[data-target-input]"), input = el(group?.getAttribute("data-target-input"));
     if (!chip || !input) return;
     const isCustom = chip.hasAttribute("data-chip-custom");
     group.dataset.custom = String(isCustom);
@@ -2720,43 +2275,28 @@ function initEvents() {
     syncModelChoosers();
     if (isCustom) { input.focus(); input.select(); }
   };
-
-  el("homeSetupAiBtn")?.addEventListener("click", () => openOnboardingModal());
-  el("closeOnboardingBtn")?.addEventListener("click", () => setModalState("none"));
-  el("onboardDoneBtn")?.addEventListener("click", () => setModalState("none"));
-  el("onboardTestSaveBtn")?.addEventListener("click", testAndSaveOnboardingKey);
-  el("onboardSkipBtn")?.addEventListener("click", skipOnboardingTranscriptOnly);
-  el("onboardNextStepBtn")?.addEventListener("click", () => setOnboardStep("packs"));
-  el("onboardBackBtn")?.addEventListener("click", () => setOnboardStep("ai"));
+  for (const id of ["onboardingModal", "historyModal"]) onClick(id, (ev) => { if (ev.target === el(id)) setModalState("none"); });
   for (const [name, packId, eng] of [["Phonon", "phonon_tts", "phonon"], ["Kokoro", "kokoro_tts", "kokoro"]]) {
-    el(`onboard${name}InstallBtn`)?.addEventListener("click", () => profileAddons?.installPack(packId));
-    el(`onboard${name}CancelBtn`)?.addEventListener("click", () => profileAddons?.cancelPack(packId));
-    el(`onboard${name}PreviewBtn`)?.addEventListener("click", () => practiceStudio?.previewVoice?.({ engine: eng }));
+    onClick(`onboard${name}InstallBtn`, () => profileAddons?.installPack(packId));
+    onClick(`onboard${name}CancelBtn`, () => profileAddons?.cancelPack(packId));
+    onClick(`onboard${name}PreviewBtn`, () => practiceStudio?.previewVoice?.({ engine: eng }));
   }
-  el("onboardOptionalPacksList")?.addEventListener("click", (ev) => {
-    const c = ev.target.closest("[data-onboard-cancel]");
-    if (c) { profileAddons?.cancelPack(c.getAttribute("data-onboard-cancel")); return; }
-    const b = ev.target.closest("[data-onboard-install]");
-    if (b) profileAddons?.installPack(b.getAttribute("data-onboard-install"));
+  onClick("onboardOptionalPacksList", (ev) => {
+    const c = ev.target.closest("[data-onboard-cancel]"), b = ev.target.closest("[data-onboard-install]");
+    if (c) profileAddons?.cancelPack(c.getAttribute("data-onboard-cancel"));
+    else if (b) profileAddons?.installPack(b.getAttribute("data-onboard-install"));
   });
-  for (const stepBtn of document.querySelectorAll("[data-onboard-step]")) {
-    stepBtn.addEventListener("click", () => setOnboardStep(stepBtn.getAttribute("data-onboard-step")));
-  }
+  for (const stepBtn of document.querySelectorAll("[data-onboard-step]")) stepBtn.addEventListener("click", () => setOnboardStep(stepBtn.getAttribute("data-onboard-step")));
   el("onboardApiKeyInput")?.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); testAndSaveOnboardingKey(); } });
-  el("onboardingModal")?.addEventListener("click", (ev) => { if (ev.target === el("onboardingModal")) setModalState("none"); });
-
-  el("historyBtn").onclick = openHistoryModal;
-  el("historyModal").onclick = (ev) => { if (ev.target === el("historyModal")) setModalState("none"); };
-  const onSessionListClick = (ev) => { const b = ev.target.closest("[data-load-session]"); if (b) loadSavedSession(b.getAttribute("data-load-session")); };
-  el("historyList").onclick = el("homeSessionList").onclick = onSessionListClick;
+  const onSessionClick = (ev) => { const b = ev.target.closest("[data-load-session]"); if (b) loadSavedSession(b.getAttribute("data-load-session")); };
+  el("historyList").onclick = el("homeSessionList").onclick = onSessionClick;
 
   const qaList = el("qaList");
   qaList.onclick = (ev) => {
     const btn = ev.target.closest("[data-action]");
     if (btn) {
       ev.stopPropagation();
-      const act = btn.getAttribute("data-action");
-      const cmdMap = {
+      const act = btn.getAttribute("data-action"), cmdMap = {
         merge: { type: "merge_card", qa_id: btn.getAttribute("data-qa") },
         split: { type: "split_card", qa_id: btn.getAttribute("data-qa"), utterance_id: btn.getAttribute("data-utt") },
         "flip-speaker": { type: "flip_utterance_speaker", utterance_id: btn.getAttribute("data-utt") },
@@ -2770,39 +2310,29 @@ function initEvents() {
     if (qaId && state.selectedQaId !== qaId) { state.selectedQaId = qaId; renderQAList(); renderProbesPanel(); }
   };
   qaList.onchange = (ev) => {
-    const t = ev.target.closest("[data-qa-title]");
-    if (t) { sendCmd({ type: "update_qa_meta", qa_id: t.getAttribute("data-qa-title"), title: t.value }); return; }
-    const n = ev.target.closest("[data-qa-note]");
-    if (n) sendCmd({ type: "update_qa_meta", qa_id: n.getAttribute("data-qa-note"), notes: n.value });
+    const t = ev.target.closest("[data-qa-title]"), n = ev.target.closest("[data-qa-note]");
+    if (t) sendCmd({ type: "update_qa_meta", qa_id: t.getAttribute("data-qa-title"), title: t.value });
+    else if (n) sendCmd({ type: "update_qa_meta", qa_id: n.getAttribute("data-qa-note"), notes: n.value });
   };
   qaList.addEventListener("focusout", () => {
     if (!state.pendingQARerender) return;
     setTimeout(() => {
-      const a = document.activeElement;
-      const editing = a && qaList.contains(a) && (a.classList.contains("qa-title-input") || a.classList.contains("qa-note-input"));
+      const a = document.activeElement, editing = a && qaList.contains(a) && (a.classList.contains("qa-title-input") || a.classList.contains("qa-note-input"));
       if (!editing && state.pendingQARerender) renderQAList();
     }, 0);
   });
-
   el("manualForm").onsubmit = (ev) => {
     ev.preventDefault();
     const inp = el("manualTextInput"), text = inp.value.trim();
     if (!text) return;
-    const speaker = el("manualRoleSelect").value;
-    const lastMs = (state.session?.utterances || []).reduce((m, u) => Math.max(m, u.end_ms || 0), 0);
+    const speaker = el("manualRoleSelect").value, lastMs = (state.session?.utterances || []).reduce((m, u) => Math.max(m, u.end_ms || 0), 0);
     sendCmd({ type: "inject_utterance", speaker, text, start_ms: lastMs + 1000, end_ms: lastMs + 4500 });
-    inp.value = "";
-    el("manualRoleSelect").value = speaker === "interviewer" ? "candidate" : "interviewer";
+    inp.value = ""; el("manualRoleSelect").value = speaker === "interviewer" ? "candidate" : "interviewer";
   };
-
-  window.addEventListener("beforeunload", (ev) => {
-    if (state.captureState === "streaming" || practiceStudio?.hasUnsavedWork?.()) { ev.preventDefault(); ev.returnValue = ""; }
-  });
-
+  window.addEventListener("beforeunload", (ev) => { if (state.captureState === "streaming" || practiceStudio?.hasUnsavedWork?.()) { ev.preventDefault(); ev.returnValue = ""; } });
   window.addEventListener("keydown", (ev) => {
     if (state.modalState !== "none" && ev.key === "Tab") {
-      const root = _modalRootFor(state.modalState);
-      const focusables = _focusableIn(root);
+      const root = _modalRootFor(state.modalState), focusables = _focusableIn(root);
       if (focusables.length) {
         const first = focusables[0], last = focusables[focusables.length - 1];
         if (ev.shiftKey && (document.activeElement === first || !root.contains(document.activeElement))) { ev.preventDefault(); last.focus(); }
@@ -2813,40 +2343,27 @@ function initEvents() {
     if (ev.key === "Escape") {
       if (state.modalState !== "none") { ev.preventDefault(); setModalState("none"); return; }
       if (state.practiceActive && practiceStudio?.handleEscape?.()) { ev.preventDefault(); return; }
-      closeAllPopovers();
-      return;
+      closeAllPopovers(); return;
     }
     if ((ev.metaKey || ev.ctrlKey) && ev.key === "Enter" && state.modalState === "settings") { ev.preventDefault(); saveSettings(); return; }
-
     const tag = (ev.target?.tagName || "").toUpperCase();
     if (["INPUT", "TEXTAREA", "SELECT"].includes(tag) || ev.target?.isContentEditable || state.modalState !== "none") return;
     const noMod = !ev.metaKey && !ev.ctrlKey && !ev.altKey;
-
     if (state.practiceActive) {
-      if ((ev.key === "m" || ev.key === "M" || ev.code === "Space") && !ev.repeat && noMod && tag !== "BUTTON" && tag !== "A") {
-        if (practiceStudio?.toggleVoiceShortcut?.()) ev.preventDefault();
-      }
+      if ((ev.key === "m" || ev.key === "M" || ev.code === "Space") && !ev.repeat && noMod && tag !== "BUTTON" && tag !== "A" && practiceStudio?.toggleVoiceShortcut?.()) ev.preventDefault();
       return;
     }
     if (!el("workspaceGrid") || el("workspaceGrid").classList.contains("hidden") || !noMod) return;
-
     if ((ev.key === "d" || ev.key === "D") && !ev.repeat) {
       ev.preventDefault();
       const qa = (state.session?.qa_groups_resolved || []).find((q) => q.id === state.selectedQaId);
-      if (qa && qa.probe_state !== "empty" && qa.probe_state !== "loading" && allowedEventsSet().has("dive_deeper")) {
-        sendCmd({ type: "dive_deeper", qa_id: state.selectedQaId, force_refresh: false });
-      }
+      if (qa && qa.probe_state !== "empty" && qa.probe_state !== "loading" && allowedEventsSet().has("dive_deeper")) sendCmd({ type: "dive_deeper", qa_id: state.selectedQaId, force_refresh: false });
     } else if (/^[1-9]$/.test(ev.key) && state.rightTab === "probes") {
-      const key = probeKeyForNumber(ev.key);
-      if (key) { ev.preventDefault(); toggleProbeAsked(key); }
+      const key = probeKeyForNumber(ev.key); if (key) { ev.preventDefault(); toggleProbeAsked(key); }
     } else if ((ev.key === "n" || ev.key === "N") && !ev.repeat) {
-      ev.preventDefault();
-      if (allowedEventsSet().has("force_new_card")) sendCmd({ type: "force_new_card" });
-    } else if (ev.key === "Tab" && !ev.shiftKey) {
-      if (state.captureState === "streaming" && el("modeSelect").value === "in_person" && !isAutoDiarizerActive()) {
-        ev.preventDefault();
-        sendCmd({ type: "set_manual_speaker", speaker: state.manualSpeaker === "interviewer" ? "candidate" : "interviewer" });
-      }
+      ev.preventDefault(); if (allowedEventsSet().has("force_new_card")) sendCmd({ type: "force_new_card" });
+    } else if (ev.key === "Tab" && !ev.shiftKey && state.captureState === "streaming" && el("modeSelect").value === "in_person" && !isAutoDiarizerActive()) {
+      ev.preventDefault(); sendCmd({ type: "set_manual_speaker", speaker: state.manualSpeaker === "interviewer" ? "candidate" : "interviewer" });
     }
   });
 }
@@ -2868,12 +2385,10 @@ profileAddons = createProfileAddonsController({
   onProfileSummaryChange: () => practiceStudio?.renderSourceNote(),
   isPracticeHome: () => Boolean(practiceStudio?.isHomePracticeMode?.()),
   onAddonsChange: (addons, tts = null) => {
-    state.addons = addons;
-    if (tts) state.tts = tts;
+    state.addons = addons; if (tts) state.tts = tts;
     for (const pk of addons?.packs || []) if (pk.state === "installing") prevInstallingPackIds.add(pk.id);
     practiceStudio?.applyStatusSnapshot(tts ? { addons, tts } : { addons });
-    renderDownloadsTray();
-    syncAddonsFallbackPoll();
+    renderDownloadsTray(); syncAddonsFallbackPoll();
     if (state.modalState === "onboarding" && state.onboardStep === "packs") renderOnboardingPacksStep();
   },
 });
