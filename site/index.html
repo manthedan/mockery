@@ -9,7 +9,6 @@
   <meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)">
   <meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)">
   <link rel="canonical" href="https://mockery.studio/">
-
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Mockery">
   <meta property="og:title" content="Mockery — Practice the interview out loud. Then run one for someone else.">
@@ -25,460 +24,213 @@
   <meta name="twitter:description" content="Local-first mock interview studio for Apple Silicon. Practice out loud with an AI interviewer, or run sharper mocks for others. Audio never leaves your Mac.">
   <meta name="twitter:image" content="https://mockery.studio/assets/og-social-card.png">
   <meta name="twitter:image:alt" content="Mockery: practice the interview out loud, then run one for someone else.">
-
   <link rel="icon" href="assets/logo-mark.svg" type="image/svg+xml">
   <link rel="alternate icon" href="assets/logo-mark-32.png" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" href="assets/logo-mark-180.png">
-
-  <script>
-    document.documentElement.classList.add("js");
-    try {
-      var saved = localStorage.getItem("mockery-site-theme");
-      if (saved === "light" || saved === "dark") document.documentElement.setAttribute("data-theme", saved);
-    } catch (e) {}
-  </script>
+  <script>document.documentElement.classList.add("js"); try { var s = localStorage.getItem("mockery-site-theme"); if (s === "light" || s === "dark") document.documentElement.setAttribute("data-theme", s); } catch (e) {}</script>
   <link rel="stylesheet" href="styles.css">
   <script src="site.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-
-  <header class="nav">
-    <div class="wrap nav-row">
-      <a class="brand" href="#top" aria-label="Mockery, back to top">
-        <img class="only-dark" src="assets/wordmark-on-dark.svg" width="124" height="28" alt="Mockery">
-        <img class="only-light" src="assets/wordmark-on-light.svg" width="124" height="28" alt="Mockery">
-      </a>
-      <nav class="nav-links" aria-label="Sections">
-        <a href="#modes">Two modes</a>
-        <a href="#studio">Studio</a>
-        <a href="#privacy">Privacy</a>
-        <a href="#install">Install</a>
-      </nav>
-      <div class="nav-end">
-        <div class="seg seg-sm" role="group" aria-label="Colour theme">
-          <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
-          <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
-        </div>
-        <a class="nav-gh" href="https://github.com/manthedan/mockery">GitHub</a>
-      </div>
+  <header class="nav"><div class="wrap nav-row">
+    <a class="brand" href="#top" aria-label="Mockery, back to top"><img class="only-dark" src="assets/wordmark-on-dark.svg" width="124" height="28" alt="Mockery"><img class="only-light" src="assets/wordmark-on-light.svg" width="124" height="28" alt="Mockery"></a>
+    <nav class="nav-links" aria-label="Sections"><a href="#modes">Two modes</a><a href="#studio">Studio</a><a href="#privacy">Privacy</a><a href="#install">Install</a></nav>
+    <div class="nav-end">
+      <div class="seg seg-sm" role="group" aria-label="Colour theme"><button type="button" data-theme-choice="light" aria-pressed="false">Light</button><button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button></div>
+      <a class="nav-gh" href="https://github.com/manthedan/mockery">GitHub</a>
     </div>
-  </header>
+  </div></header>
 
   <main id="main">
-    <!-- ───────────────────────────── Hero ───────────────────────────── -->
-    <section class="hero" id="top">
-      <div class="wrap">
-        <p class="label">v0.2.5 · macOS · Apple Silicon</p>
-        <h1>
-          <span class="voice-a">Practice the interview <mark>out&nbsp;loud</mark>.</span>
-          <span class="voice-b">Then run one for someone else.</span>
-        </h1>
-
-        <div class="hero-row">
-          <p class="lede">
-            A local-first interview studio on your Mac. Rehearse behavioral, system design, and coding
-            rounds out loud with an AI interviewer that coaches what you actually said. Or take the
-            interviewer’s chair with offline transcription, live follow-ups, and a blind audit of your
-            own hire call. Your audio never leaves the machine.
-          </p>
-
-          <div class="hero-install">
-            <p class="label" id="heroInstallLabel">Install in one line</p>
-            <div class="cmd" role="group" aria-labelledby="heroInstallLabel">
-              <code id="heroCmd"><span class="prompt" aria-hidden="true">$ </span><span data-copy-text>curl -fsSL https://<wbr>raw.githubusercontent.com/<wbr>manthedan/<wbr>mockery/<wbr>main/<wbr>install.sh | sh</span></code>
-              <button type="button" class="btn-ink" data-copy="#heroCmd">Copy</button>
-            </div>
-            <p class="fine">
-              Free and MIT licensed. Transcript-only needs no key; AI rounds connect to your CLI, local model, or API key.
-              <a href="#install">Other ways to install</a> · <a href="https://github.com/manthedan/mockery">Source on GitHub</a>
-            </p>
+    <section class="hero" id="top"><div class="wrap">
+      <p class="label">v0.2.5 · macOS · Apple Silicon</p>
+      <h1><span class="voice-a">Practice the interview <mark>out&nbsp;loud</mark>.</span><span class="voice-b">Then run one for someone else.</span></h1>
+      <div class="hero-row">
+        <p class="lede">A local-first interview studio on your Mac. Rehearse behavioral, system design, and coding rounds out loud with an AI interviewer that coaches what you actually said. Or take the interviewer’s chair with offline transcription, live follow-ups, and a blind audit of your own hire call. Your audio never leaves the machine.</p>
+        <div class="hero-install">
+          <p class="label" id="heroInstallLabel">Install in one line</p>
+          <div class="cmd" role="group" aria-labelledby="heroInstallLabel">
+            <code id="heroCmd"><span class="prompt" aria-hidden="true">$ </span><span data-copy-text>curl -fsSL https://<wbr>raw.githubusercontent.com/<wbr>manthedan/<wbr>mockery/<wbr>main/<wbr>install.sh | sh</span></code>
+            <button type="button" class="btn-ink" data-copy="#heroCmd">Copy</button>
           </div>
-        </div>
-
-        <div class="hero-stage">
-          <div class="stage-head">
-            <div class="seg" role="tablist" aria-label="Mode shown in the preview">
-              <button type="button" role="tab" id="heroTabPractice" aria-controls="heroPractice" aria-selected="true">AI Mock Practice</button>
-              <button type="button" role="tab" id="heroTabCopilot" aria-controls="heroCopilot" aria-selected="false" tabindex="-1">Interviewer Copilot</button>
-            </div>
-            <p class="stage-note" data-stage-note aria-live="polite">A solo AI interviewer with supportive coaching</p>
-          </div>
-
-          <figure class="window">
-            <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8765</span></div>
-            <div class="is-active" role="tabpanel" id="heroPractice" aria-labelledby="heroTabPractice" data-note="A solo AI interviewer with supportive coaching">
-              <a class="shot" href="assets/shots/04_behavioral_dark.webp" data-shot-link>
-                <picture>
-                  <source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/04_behavioral_light.webp">
-                  <img src="assets/shots/04_behavioral_dark.webp" width="2160" height="1350" fetchpriority="high"
-                       alt="Behavioral practice: the interviewer’s question, a spoken answer, and a live CARL meter scoring Context, Action, Result and Learning.">
-                </picture>
-              </a>
-            </div>
-            <div role="tabpanel" id="heroCopilot" aria-labelledby="heroTabCopilot" data-note="Real-time transcript and probes while you interview someone">
-              <a class="shot" href="assets/shots/09_copilot_calibration_dark.webp" data-shot-link>
-                <picture>
-                  <source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/09_copilot_calibration_light.webp">
-                  <img src="assets/shots/09_copilot_calibration_dark.webp" width="2160" height="1350" loading="lazy"
-                       alt="Interviewer copilot: a timestamped transcript on the left, and a calibration audit reading “You said Lean Hire. The evidence agrees.” on the right.">
-                </picture>
-              </a>
-            </div>
-          </figure>
+          <p class="fine">Free and MIT licensed. Transcript-only needs no key; AI rounds connect to your CLI, local model, or API key. <a href="#install">Other ways to install</a> · <a href="https://github.com/manthedan/mockery">Source on GitHub</a></p>
         </div>
       </div>
-    </section>
-
-    <!-- ─────────────────────────── Two modes ─────────────────────────── -->
-    <section class="section" id="modes">
-      <div class="wrap">
-        <div class="section-head">
-          <p class="label">Two modes, one studio</p>
-          <h2>Sit on either side of the table.</h2>
+      <div class="hero-stage">
+        <div class="stage-head">
+          <div class="seg" role="tablist" aria-label="Mode shown in the preview"><button type="button" role="tab" id="heroTabPractice" aria-controls="heroPractice" aria-selected="true">AI Mock Practice</button><button type="button" role="tab" id="heroTabCopilot" aria-controls="heroCopilot" aria-selected="false" tabindex="-1">Interviewer Copilot</button></div>
+          <p class="stage-note" data-stage-note aria-live="polite">A solo AI interviewer with supportive coaching</p>
         </div>
+        <figure class="window"><div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8765</span></div>
+          <div class="is-active" role="tabpanel" id="heroPractice" aria-labelledby="heroTabPractice" data-note="A solo AI interviewer with supportive coaching"><a class="shot" href="assets/shots/04_behavioral_dark.webp" data-shot-link><picture><source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/04_behavioral_light.webp"><img src="assets/shots/04_behavioral_dark.webp" width="2160" height="1350" fetchpriority="high" alt="Behavioral practice: the interviewer’s question, a spoken answer, and a live CARL meter scoring Context, Action, Result and Learning."></picture></a></div>
+          <div role="tabpanel" id="heroCopilot" aria-labelledby="heroTabCopilot" data-note="Real-time transcript and probes while you interview someone"><a class="shot" href="assets/shots/09_copilot_calibration_dark.webp" data-shot-link><picture><source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/09_copilot_calibration_light.webp"><img src="assets/shots/09_copilot_calibration_dark.webp" width="2160" height="1350" loading="lazy" alt="Interviewer copilot: a timestamped transcript on the left, and a calibration audit reading “You said Lean Hire. The evidence agrees.” on the right."></picture></a></div>
+        </figure>
+      </div>
+    </div></section>
 
-        <div class="modes">
-          <article class="mode">
-            <p class="label">AI Mock Practice</p>
-            <h3>You’re the candidate.</h3>
-            <p class="mode-lede">An AI interviewer tuned to your redacted resume and target role. It listens, probes, and coaches every round.</p>
-            <dl class="rows">
-              <div><dt>Voice-first behavioral</dt><dd>Answer out loud to a local neural voice (Kokoro or Phonon) while a live CARL meter tracks Context, Action, Result, and Learning.</dd></div>
-              <div><dt>Debrief and 45-second retry</dt><dd>Get a question-by-question breakdown and reframe, then re-deliver your weakest answer in one timed 45-second drill while it’s fresh.</dd></div>
-              <div><dt>System design whiteboard</dt><dd>Sketch services, caches, queues, and stores on an SVG canvas. The interviewer reads your diagram and probes what you actually drew.</dd></div>
-              <div><dt>Coding studio</dt><dd>Write and run real tests in sandboxed Web Workers—JavaScript built in, Python offline via a local Pyodide pack.</dd></div>
-            </dl>
-          </article>
+    <section class="section" id="modes"><div class="wrap">
+      <div class="section-head"><p class="label">Two modes, one studio</p><h2>Sit on either side of the table.</h2></div>
+      <div class="modes">
+        <article class="mode">
+          <p class="label">AI Mock Practice</p><h3>You’re the candidate.</h3>
+          <p class="mode-lede">An AI interviewer tuned to your redacted resume and target role. It listens, probes, and coaches every round.</p>
+          <dl class="rows">
+            <div><dt>Voice-first behavioral</dt><dd>Answer out loud to a local neural voice (Kokoro or Phonon) while a live CARL meter tracks Context, Action, Result, and Learning.</dd></div>
+            <div><dt>Debrief and 45-second retry</dt><dd>Get a question-by-question breakdown and reframe, then re-deliver your weakest answer in one timed 45-second drill while it’s fresh.</dd></div>
+            <div><dt>System design whiteboard</dt><dd>Sketch services, caches, queues, and stores on an SVG canvas. The interviewer reads your diagram and probes what you actually drew.</dd></div>
+            <div><dt>Coding studio</dt><dd>Write and run real tests in sandboxed Web Workers—JavaScript built in, Python offline via a local Pyodide pack.</dd></div>
+          </dl>
+        </article>
+        <article class="mode">
+          <p class="label">Live Interviewer Copilot</p><h3>You’re the interviewer.</h3>
+          <p class="mode-lede">A quiet second pair of ears when you run a mock for a friend or teammate, on Google Meet or across a desk.</p>
+          <dl class="rows">
+            <div><dt>Offline speech-to-text</dt><dd>Parakeet on MLX transcribes locally on Apple Silicon. Drafts stream in ~50&nbsp;ms and lock in with full-sentence context.</dd></div>
+            <div><dt>Two voices, kept apart</dt><dd>WeSpeaker acoustic diarization splits two speakers on a single mic. On Google Meet, your mic and call tab capture on separate tracks.</dd></div>
+            <div><dt>Live follow-up probes</dt><dd>Speculatively pre-drafted as they talk. Hit <kbd>D</kbd> for three grounded follow-ups, and <kbd>1</kbd>–<kbd>3</kbd> to mark them asked.</dd></div>
+            <div><dt>Blind calibration</dt><dd>Commit to your own hire call before seeing the AI’s take. Then inspect an evidence audit cited to the exact timestamp.</dd></div>
+          </dl>
+        </article>
+      </div>
+    </div></section>
 
-          <article class="mode">
-            <p class="label">Live Interviewer Copilot</p>
-            <h3>You’re the interviewer.</h3>
-            <p class="mode-lede">A quiet second pair of ears when you run a mock for a friend or teammate, on Google Meet or across a desk.</p>
-            <dl class="rows">
-              <div><dt>Offline speech-to-text</dt><dd>Parakeet on MLX transcribes locally on Apple Silicon. Drafts stream in ~50&nbsp;ms and lock in with full-sentence context.</dd></div>
-              <div><dt>Two voices, kept apart</dt><dd>WeSpeaker acoustic diarization splits two speakers on a single mic. On Google Meet, your mic and call tab capture on separate tracks.</dd></div>
-              <div><dt>Live follow-up probes</dt><dd>Speculatively pre-drafted as they talk. Hit <kbd>D</kbd> for three grounded follow-ups, and <kbd>1</kbd>–<kbd>3</kbd> to mark them asked.</dd></div>
-              <div><dt>Blind calibration</dt><dd>Commit to your own hire call before seeing the AI’s take. Then inspect an evidence audit cited to the exact timestamp.</dd></div>
-            </dl>
-          </article>
+    <section class="section" id="studio"><div class="wrap">
+      <div class="section-head"><p class="label">Studio showcase</p><h2>Look inside before you install.</h2><p class="section-lede">Unretouched v0.2 screens captured straight from the running app, populated with synthetic demo data.</p></div>
+      <div class="tabs-scroll"><div class="tabs" role="tablist" aria-label="Studio showcase">
+        <button type="button" role="tab" id="tabBehavioral" aria-controls="panelBehavioral" aria-selected="true">Behavioral &amp; Debrief</button>
+        <button type="button" role="tab" id="tabWhiteboard" aria-controls="panelWhiteboard" aria-selected="false" tabindex="-1">System Design Whiteboard</button>
+        <button type="button" role="tab" id="tabCoding" aria-controls="panelCoding" aria-selected="false" tabindex="-1">Coding Studio</button>
+        <button type="button" role="tab" id="tabRedaction" aria-controls="panelRedaction" aria-selected="false" tabindex="-1">Resume Privacy Redaction</button>
+        <button type="button" role="tab" id="tabCopilot" aria-controls="panelCopilot" aria-selected="false" tabindex="-1">Live Copilot</button>
+      </div></div>
+
+      <div class="panel is-active" role="tabpanel" id="panelBehavioral" aria-labelledby="tabBehavioral">
+        <div class="panel-head">
+          <div><h3>Say it out loud. See what landed.</h3><p>Speak your answer and watch the CARL meter track Context, Action, Result, and Learning as you go. End the round for a question-by-question debrief, a concrete reframe, and one 45-second retry drill on the story that needs it most.</p></div>
+          <div class="seg" role="tablist" aria-label="Behavioral views"><button type="button" role="tab" id="viewBehLive" aria-controls="shotBehLive" aria-selected="true">Live answer</button><button type="button" role="tab" id="viewBehDebrief" aria-controls="shotBehDebrief" aria-selected="false" tabindex="-1">Debrief</button></div>
+        </div>
+        <figure class="window"><div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8765</span></div>
+          <div class="is-active" role="tabpanel" id="shotBehLive" aria-labelledby="viewBehLive"><a class="shot" href="assets/shots/04_behavioral_dark.webp" data-shot-link><picture><source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/04_behavioral_light.webp"><img src="assets/shots/04_behavioral_dark.webp" width="2160" height="1350" loading="lazy" alt="Behavioral practice session, question two of three, with the live CARL meter showing Context and Action strong, Result partial, Learning pending."></picture></a></div>
+          <div role="tabpanel" id="shotBehDebrief" aria-labelledby="viewBehDebrief"><a class="shot" href="assets/shots/07_debrief_dark.webp" data-shot-link><picture><source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/07_debrief_light.webp"><img src="assets/shots/07_debrief_dark.webp" width="2160" height="1350" loading="lazy" alt="Coaching debrief with a 3.5 out of 4 session score, what went well, a per-question breakdown, a suggested CARL reframe and a button to jump to the 45-second retry drill."></picture></a></div>
+        </figure>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panelWhiteboard" aria-labelledby="tabWhiteboard">
+        <div class="panel-head"><div><h3>Draw the system while you talk.</h3><p>Place clients, gateways, services, caches, stores, and queues on an SVG dot-grid canvas and wire them with labeled flows. The interviewer inspects your diagram, tracks requirements, and probes the trade-offs in what you actually drew.</p></div></div>
+        <figure class="window"><div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8765</span></div>
+          <a class="shot" href="assets/shots/05_whiteboard_dark.webp" data-shot-link><picture><source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/05_whiteboard_light.webp"><img src="assets/shots/05_whiteboard_dark.webp" width="2160" height="1350" loading="lazy" alt="System design whiteboard with five connected components, from Merchant SDKs through an API gateway and ledger service to a database and a settlement stream."></picture></a>
+        </figure>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panelCoding" aria-labelledby="tabCoding">
+        <div class="panel-head"><div><h3>Write it, run it, explain it.</h3><p>Run real test suites in isolated Web Workers—JavaScript out of the box, Python completely offline through a local Pyodide pack. Your editor, test output, and interviewer stay right beside each other.</p></div></div>
+        <figure class="window"><div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8765</span></div>
+          <a class="shot" href="assets/shots/06_coding_dark.webp" data-shot-link><picture><source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/06_coding_light.webp"><img src="assets/shots/06_coding_dark.webp" width="2160" height="1350" loading="lazy" alt="Coding studio with a JavaScript LRU cache solution, JavaScript and Python tabs, a Run Tests button and a passing test result."></picture></a>
+        </figure>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panelRedaction" aria-labelledby="tabRedaction">
+        <div class="panel-head"><div><h3>See exactly what leaves your Mac.</h3><p>Rampart detects names, employers, emails, phone numbers, and links right on your Mac, swapping them for neutral placeholders. Flip any item between Hidden and Visible in one click—the preview on screen is the only version a cloud model ever sees.</p></div></div>
+        <figure class="window"><div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8765</span></div>
+          <a class="shot" href="assets/shots/02_profile_dark.webp" data-shot-link><picture><source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/02_profile_light.webp"><img src="assets/shots/02_profile_dark.webp" width="2160" height="1350" loading="lazy" alt="Candidate profile dialog: a demo resume with four personal details hidden, and a preview of the redacted text that is shared with a cloud model."></picture></a>
+        </figure>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panelCopilot" aria-labelledby="tabCopilot">
+        <div class="panel-head">
+          <div><h3>Three follow-ups, the moment you need them.</h3><p>Hit <kbd>D</kbd> at any moment for three transcript-grounded follow-ups drafted on demand with zero wasted background calls. When the round wraps, lock in your own verdict first, then inspect a blind calibration audit with every claim cited to its exact timestamp.</p></div>
+          <div class="seg" role="tablist" aria-label="Copilot views"><button type="button" role="tab" id="viewCopProbes" aria-controls="shotCopProbes" aria-selected="true">Follow-ups</button><button type="button" role="tab" id="viewCopCalib" aria-controls="shotCopCalib" aria-selected="false" tabindex="-1">Calibration</button></div>
+        </div>
+        <figure class="window"><div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8765</span></div>
+          <div class="is-active" role="tabpanel" id="shotCopProbes" aria-labelledby="viewCopProbes"><a class="shot" href="assets/shots/08_copilot_probes_dark.webp" data-shot-link><picture><source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/08_copilot_probes_light.webp"><img src="assets/shots/08_copilot_probes_dark.webp" width="2160" height="1350" loading="lazy" alt="Interviewer copilot showing a timestamped transcript split into phase cards, with three suggested follow-up questions for the current card."></picture></a></div>
+          <div role="tabpanel" id="shotCopCalib" aria-labelledby="viewCopCalib"><a class="shot" href="assets/shots/09_copilot_calibration_dark.webp" data-shot-link><picture><source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/09_copilot_calibration_light.webp"><img src="assets/shots/09_copilot_calibration_dark.webp" width="2160" height="1350" loading="lazy" alt="Calibration audit: “You said Lean Hire. The evidence agrees.”, a per-card signal table, and a cited passage highlighted in the transcript."></picture></a></div>
+        </figure>
+      </div>
+    </div></section>
+
+    <section class="section" id="privacy"><div class="wrap">
+      <div class="section-head"><p class="label">Local-first, on Apple Silicon</p><h2>What runs where.</h2><p class="section-lede">Listening, speaking, PII redaction, and code execution all run locally on your Mac. The only thing that can ever leave is text—and only to a model you chose.</p></div>
+      <div class="arch">
+        <div class="arch-box">
+          <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>Your Mac · 127.0.0.1:8765</span></div>
+          <h3 class="sr-only">On your Mac</h3>
+          <dl class="rows rows-arch">
+            <div><dt>Speech-to-text</dt><dd><b>Parakeet TDT 0.6B on MLX.</b> Downloaded once (~600&nbsp;MB), then 100% offline.</dd></div>
+            <div><dt>Speaker separation</dt><dd><b>WeSpeaker on CoreML.</b> Acoustic diarization for two voices on a single mic.</dd></div>
+            <div><dt>Interviewer voice</dt><dd><b>Kokoro or Phonon.</b> Optional local neural voice packs; built-in macOS speech works out of the box.</dd></div>
+            <div><dt>Resume redaction</dt><dd><b>Rampart.</b> Optional 15&nbsp;MB on-device scrubber for names, employers, and contacts. Basic detection is built in.</dd></div>
+            <div><dt>Code runner</dt><dd><b>Sandboxed Web Workers.</b> JavaScript built in; Python offline via a local Pyodide pack.</dd></div>
+            <div><dt>Your sessions</dt><dd><b>Plain files on disk.</b> Transcripts in Application Support, API keys locked in a <code>0600</code> file.</dd></div>
+          </dl>
+        </div>
+        <div class="arch-link" aria-hidden="true"><span class="arch-link-top">text only</span><span class="arch-arrow"></span><span class="arch-link-bottom">never audio</span></div>
+        <div class="arch-box arch-box-out">
+          <div class="arch-out-head"><h3>The model you bring</h3><p>Optional. Powers AI practice, live probes, and calibration.</p></div>
+          <ul class="arch-options">
+            <li><span class="dot dot-local"></span><div><b>oMLX, Ollama or LM Studio</b><span>Stays 100% on your Mac. Nothing leaves at all.</span></div></li>
+            <li><span class="dot dot-local"></span><div><b>Transcript-only</b><span>No model or key needed. Local transcript, notes, and export.</span></div></li>
+            <li><span class="dot dot-cloud"></span><div><b>A CLI you already use</b><span>Claude Code, Codex, Gemini, Agy, or Pi—on your existing plan.</span></div></li>
+            <li><span class="dot dot-cloud"></span><div><b>Your own API key</b><span>Gemini, Anthropic, OpenAI, DeepSeek, or OpenRouter.</span></div></li>
+          </ul>
+          <p class="arch-legend"><span class="dot dot-local"></span> stays local <span class="dot dot-cloud"></span> sends text to that provider</p>
         </div>
       </div>
-    </section>
+      <ul class="facts">
+        <li><b>Loopback by default.</b> Mockery binds strictly to <code>127.0.0.1</code> and verifies same-origin requests—nothing else on your network can touch it.</li>
+        <li><b>Token-gated on LAN.</b> Expose the studio on your local network intentionally and Mockery enforces a random access token.</li>
+        <li><b>Redacted before upload.</b> Cloud models only ever receive the scrubbed resume preview you explicitly approved.</li>
+      </ul>
+    </div></section>
 
-    <!-- ───────────────────────── Studio showcase ───────────────────────── -->
-    <section class="section" id="studio">
-      <div class="wrap">
-        <div class="section-head">
-          <p class="label">Studio showcase</p>
-          <h2>Look inside before you install.</h2>
-          <p class="section-lede">Unretouched v0.2 screens captured straight from the running app, populated with synthetic demo data.</p>
-        </div>
+    <section class="section" id="models"><div class="wrap">
+      <div class="section-head"><p class="label">Bring your own model</p><h2>Use what you already have.</h2><p class="section-lede">Transcript-only mode—offline transcription, diarization, phase cards, talk ratios, and Markdown export—needs zero API keys. Connect a model whenever you want AI Mock Practice, follow-up probes, coaching, and calibration.</p></div>
+      <div class="table-wrap"><table class="providers">
+        <thead><tr><th scope="col">Option</th><th scope="col">Cost and sign-in</th><th scope="col">Best for</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Local CLIs <span class="mono">claude · codex · gemini · agy · pi</span></th><td data-label="Cost and sign-in">Your existing subscription. No API key.</td><td data-label="Best for">One-click connect—auto-detected if installed on your Mac.</td></tr>
+          <tr><th scope="row">Google Gemini API</th><td data-label="Cost and sign-in">Free tier via Google AI Studio.</td><td data-label="Best for">Fastest cloud setup with no credit card.</td></tr>
+          <tr><th scope="row">Anthropic, OpenAI, DeepSeek, OpenRouter</th><td data-label="Cost and sign-in">Bring your own API key.</td><td data-label="Best for">Running your favorite frontier or low-cost model.</td></tr>
+          <tr><th scope="row">oMLX, Ollama, LM Studio</th><td data-label="Cost and sign-in">Free and fully offline.</td><td data-label="Best for">Air-gapped local inference. 16&nbsp;GB+ Apple Silicon Mac recommended.</td></tr>
+          <tr><th scope="row">Transcript-only</th><td data-label="Cost and sign-in">Free. Zero setup.</td><td data-label="Best for">Pure offline transcription, notes, and Markdown export.</td></tr>
+        </tbody>
+      </table></div>
+    </div></section>
 
-        <div class="tabs-scroll">
-          <div class="tabs" role="tablist" aria-label="Studio showcase">
-            <button type="button" role="tab" id="tabBehavioral" aria-controls="panelBehavioral" aria-selected="true">Behavioral &amp; Debrief</button>
-            <button type="button" role="tab" id="tabWhiteboard" aria-controls="panelWhiteboard" aria-selected="false" tabindex="-1">System Design Whiteboard</button>
-            <button type="button" role="tab" id="tabCoding" aria-controls="panelCoding" aria-selected="false" tabindex="-1">Coding Studio</button>
-            <button type="button" role="tab" id="tabRedaction" aria-controls="panelRedaction" aria-selected="false" tabindex="-1">Resume Privacy Redaction</button>
-            <button type="button" role="tab" id="tabCopilot" aria-controls="panelCopilot" aria-selected="false" tabindex="-1">Live Copilot</button>
+    <section class="section" id="install"><div class="wrap">
+      <div class="section-head"><p class="label">Install</p><h2>Up and running in a minute.</h2><p class="section-lede">Requires a Mac with Apple Silicon. Use Google Chrome if you want dual-track Google Meet tab capture.</p></div>
+      <div class="install">
+        <div class="install-row">
+          <div class="install-what"><h3>One-line installer</h3><p>Installs <code>Mockery.app</code> straight into Applications.</p></div>
+          <div class="install-how">
+            <div class="cmd" role="group" aria-label="Installer command"><code id="installCmd"><span class="prompt" aria-hidden="true">$ </span><span data-copy-text>curl -fsSL https://<wbr>raw.githubusercontent.com/<wbr>manthedan/<wbr>mockery/<wbr>main/<wbr>install.sh | sh</span></code><button type="button" class="btn-ink" data-copy="#installCmd">Copy</button></div>
+            <ol class="steps">
+              <li>Paste the command into Terminal.</li>
+              <li>Launch Mockery from Applications or Spotlight. It lives in your menu bar and opens the studio at <code>127.0.0.1:8765</code>.</li>
+              <li>First launch downloads the offline Parakeet speech engine once. Pick an auto-detected CLI, local model, or API key—or skip straight to transcript-only.</li>
+            </ol>
           </div>
         </div>
-
-        <!-- Behavioral & Debrief -->
-        <div class="panel is-active" role="tabpanel" id="panelBehavioral" aria-labelledby="tabBehavioral">
-          <div class="panel-head">
-            <div>
-              <h3>Say it out loud. See what landed.</h3>
-              <p>Speak your answer and watch the CARL meter track Context, Action, Result, and Learning as you go. End the round for a question-by-question debrief, a concrete reframe, and one 45-second retry drill on the story that needs it most.</p>
-            </div>
-            <div class="seg" role="tablist" aria-label="Behavioral views">
-              <button type="button" role="tab" id="viewBehLive" aria-controls="shotBehLive" aria-selected="true">Live answer</button>
-              <button type="button" role="tab" id="viewBehDebrief" aria-controls="shotBehDebrief" aria-selected="false" tabindex="-1">Debrief</button>
-            </div>
-          </div>
-          <figure class="window">
-            <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8765</span></div>
-            <div class="is-active" role="tabpanel" id="shotBehLive" aria-labelledby="viewBehLive">
-              <a class="shot" href="assets/shots/04_behavioral_dark.webp" data-shot-link>
-                <picture>
-                  <source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/04_behavioral_light.webp">
-                  <img src="assets/shots/04_behavioral_dark.webp" width="2160" height="1350" loading="lazy"
-                       alt="Behavioral practice session, question two of three, with the live CARL meter showing Context and Action strong, Result partial, Learning pending.">
-                </picture>
-              </a>
-            </div>
-            <div role="tabpanel" id="shotBehDebrief" aria-labelledby="viewBehDebrief">
-              <a class="shot" href="assets/shots/07_debrief_dark.webp" data-shot-link>
-                <picture>
-                  <source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/07_debrief_light.webp">
-                  <img src="assets/shots/07_debrief_dark.webp" width="2160" height="1350" loading="lazy"
-                       alt="Coaching debrief with a 3.5 out of 4 session score, what went well, a per-question breakdown, a suggested CARL reframe and a button to jump to the 45-second retry drill.">
-                </picture>
-              </a>
-            </div>
-          </figure>
-        </div>
-
-        <!-- System Design Whiteboard -->
-        <div class="panel" role="tabpanel" id="panelWhiteboard" aria-labelledby="tabWhiteboard">
-          <div class="panel-head">
-            <div>
-              <h3>Draw the system while you talk.</h3>
-              <p>Place clients, gateways, services, caches, stores, and queues on an SVG dot-grid canvas and wire them with labeled flows. The interviewer inspects your diagram, tracks requirements, and probes the trade-offs in what you actually drew.</p>
-            </div>
-          </div>
-          <figure class="window">
-            <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8765</span></div>
-            <a class="shot" href="assets/shots/05_whiteboard_dark.webp" data-shot-link>
-              <picture>
-                <source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/05_whiteboard_light.webp">
-                <img src="assets/shots/05_whiteboard_dark.webp" width="2160" height="1350" loading="lazy"
-                     alt="System design whiteboard with five connected components, from Merchant SDKs through an API gateway and ledger service to a database and a settlement stream.">
-              </picture>
-            </a>
-          </figure>
-        </div>
-
-        <!-- Coding Studio -->
-        <div class="panel" role="tabpanel" id="panelCoding" aria-labelledby="tabCoding">
-          <div class="panel-head">
-            <div>
-              <h3>Write it, run it, explain it.</h3>
-              <p>Run real test suites in isolated Web Workers—JavaScript out of the box, Python completely offline through a local Pyodide pack. Your editor, test output, and interviewer stay right beside each other.</p>
-            </div>
-          </div>
-          <figure class="window">
-            <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8765</span></div>
-            <a class="shot" href="assets/shots/06_coding_dark.webp" data-shot-link>
-              <picture>
-                <source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/06_coding_light.webp">
-                <img src="assets/shots/06_coding_dark.webp" width="2160" height="1350" loading="lazy"
-                     alt="Coding studio with a JavaScript LRU cache solution, JavaScript and Python tabs, a Run Tests button and a passing test result.">
-              </picture>
-            </a>
-          </figure>
-        </div>
-
-        <!-- Resume Privacy Redaction -->
-        <div class="panel" role="tabpanel" id="panelRedaction" aria-labelledby="tabRedaction">
-          <div class="panel-head">
-            <div>
-              <h3>See exactly what leaves your Mac.</h3>
-              <p>Rampart detects names, employers, emails, phone numbers, and links right on your Mac, swapping them for neutral placeholders. Flip any item between Hidden and Visible in one click—the preview on screen is the only version a cloud model ever sees.</p>
-            </div>
-          </div>
-          <figure class="window">
-            <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8765</span></div>
-            <a class="shot" href="assets/shots/02_profile_dark.webp" data-shot-link>
-              <picture>
-                <source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/02_profile_light.webp">
-                <img src="assets/shots/02_profile_dark.webp" width="2160" height="1350" loading="lazy"
-                     alt="Candidate profile dialog: a demo resume with four personal details hidden, and a preview of the redacted text that is shared with a cloud model.">
-              </picture>
-            </a>
-          </figure>
-        </div>
-
-        <!-- Live Copilot -->
-        <div class="panel" role="tabpanel" id="panelCopilot" aria-labelledby="tabCopilot">
-          <div class="panel-head">
-            <div>
-              <h3>Three follow-ups, the moment you need them.</h3>
-              <p>Hit <kbd>D</kbd> at any moment for three transcript-grounded follow-ups drafted on demand with zero wasted background calls. When the round wraps, lock in your own verdict first, then inspect a blind calibration audit with every claim cited to its exact timestamp.</p>
-            </div>
-            <div class="seg" role="tablist" aria-label="Copilot views">
-              <button type="button" role="tab" id="viewCopProbes" aria-controls="shotCopProbes" aria-selected="true">Follow-ups</button>
-              <button type="button" role="tab" id="viewCopCalib" aria-controls="shotCopCalib" aria-selected="false" tabindex="-1">Calibration</button>
-            </div>
-          </div>
-          <figure class="window">
-            <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>127.0.0.1:8765</span></div>
-            <div class="is-active" role="tabpanel" id="shotCopProbes" aria-labelledby="viewCopProbes">
-              <a class="shot" href="assets/shots/08_copilot_probes_dark.webp" data-shot-link>
-                <picture>
-                  <source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/08_copilot_probes_light.webp">
-                  <img src="assets/shots/08_copilot_probes_dark.webp" width="2160" height="1350" loading="lazy"
-                       alt="Interviewer copilot showing a timestamped transcript split into phase cards, with three suggested follow-up questions for the current card.">
-                </picture>
-              </a>
-            </div>
-            <div role="tabpanel" id="shotCopCalib" aria-labelledby="viewCopCalib">
-              <a class="shot" href="assets/shots/09_copilot_calibration_dark.webp" data-shot-link>
-                <picture>
-                  <source data-theme-source media="(prefers-color-scheme: light)" srcset="assets/shots/09_copilot_calibration_light.webp">
-                  <img src="assets/shots/09_copilot_calibration_dark.webp" width="2160" height="1350" loading="lazy"
-                       alt="Calibration audit: “You said Lean Hire. The evidence agrees.”, a per-card signal table, and a cited passage highlighted in the transcript.">
-                </picture>
-              </a>
-            </div>
-          </figure>
-        </div>
-      </div>
-    </section>
-
-    <!-- ───────────────────── Privacy & architecture ───────────────────── -->
-    <section class="section" id="privacy">
-      <div class="wrap">
-        <div class="section-head">
-          <p class="label">Local-first, on Apple Silicon</p>
-          <h2>What runs where.</h2>
-          <p class="section-lede">Listening, speaking, PII redaction, and code execution all run locally on your Mac. The only thing that can ever leave is text—and only to a model you chose.</p>
-        </div>
-
-        <div class="arch">
-          <div class="arch-box">
-            <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i><span>Your Mac · 127.0.0.1:8765</span></div>
-            <h3 class="sr-only">On your Mac</h3>
-            <dl class="rows rows-arch">
-              <div><dt>Speech-to-text</dt><dd><b>Parakeet TDT 0.6B on MLX.</b> Downloaded once (~600&nbsp;MB), then 100% offline.</dd></div>
-              <div><dt>Speaker separation</dt><dd><b>WeSpeaker on CoreML.</b> Acoustic diarization for two voices on a single mic.</dd></div>
-              <div><dt>Interviewer voice</dt><dd><b>Kokoro or Phonon.</b> Optional local neural voice packs; built-in macOS speech works out of the box.</dd></div>
-              <div><dt>Resume redaction</dt><dd><b>Rampart.</b> Optional 15&nbsp;MB on-device scrubber for names, employers, and contacts. Basic detection is built in.</dd></div>
-              <div><dt>Code runner</dt><dd><b>Sandboxed Web Workers.</b> JavaScript built in; Python offline via a local Pyodide pack.</dd></div>
-              <div><dt>Your sessions</dt><dd><b>Plain files on disk.</b> Transcripts in Application Support, API keys locked in a <code>0600</code> file.</dd></div>
-            </dl>
-          </div>
-
-          <div class="arch-link" aria-hidden="true">
-            <span class="arch-link-top">text only</span>
-            <span class="arch-arrow"></span>
-            <span class="arch-link-bottom">never audio</span>
-          </div>
-
-          <div class="arch-box arch-box-out">
-            <div class="arch-out-head">
-              <h3>The model you bring</h3>
-              <p>Optional. Powers AI practice, live probes, and calibration.</p>
-            </div>
-            <ul class="arch-options">
-              <li><span class="dot dot-local"></span><div><b>oMLX, Ollama or LM Studio</b><span>Stays 100% on your Mac. Nothing leaves at all.</span></div></li>
-              <li><span class="dot dot-local"></span><div><b>Transcript-only</b><span>No model or key needed. Local transcript, notes, and export.</span></div></li>
-              <li><span class="dot dot-cloud"></span><div><b>A CLI you already use</b><span>Claude Code, Codex, Gemini, Agy, or Pi—on your existing plan.</span></div></li>
-              <li><span class="dot dot-cloud"></span><div><b>Your own API key</b><span>Gemini, Anthropic, OpenAI, DeepSeek, or OpenRouter.</span></div></li>
-            </ul>
-            <p class="arch-legend"><span class="dot dot-local"></span> stays local <span class="dot dot-cloud"></span> sends text to that provider</p>
-          </div>
-        </div>
-
-        <ul class="facts">
-          <li><b>Loopback by default.</b> Mockery binds strictly to <code>127.0.0.1</code> and verifies same-origin requests—nothing else on your network can touch it.</li>
-          <li><b>Token-gated on LAN.</b> Expose the studio on your local network intentionally and Mockery enforces a random access token.</li>
-          <li><b>Redacted before upload.</b> Cloud models only ever receive the scrubbed resume preview you explicitly approved.</li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- ─────────────────────────── Providers ─────────────────────────── -->
-    <section class="section" id="models">
-      <div class="wrap">
-        <div class="section-head">
-          <p class="label">Bring your own model</p>
-          <h2>Use what you already have.</h2>
-          <p class="section-lede">Transcript-only mode—offline transcription, diarization, phase cards, talk ratios, and Markdown export—needs zero API keys. Connect a model whenever you want AI Mock Practice, follow-up probes, coaching, and calibration.</p>
-        </div>
-
-        <div class="table-wrap">
-          <table class="providers">
-            <thead>
-              <tr><th scope="col">Option</th><th scope="col">Cost and sign-in</th><th scope="col">Best for</th></tr>
-            </thead>
-            <tbody>
-              <tr>
-                <th scope="row">Local CLIs <span class="mono">claude · codex · gemini · agy · pi</span></th>
-                <td data-label="Cost and sign-in">Your existing subscription. No API key.</td>
-                <td data-label="Best for">One-click connect—auto-detected if installed on your Mac.</td>
-              </tr>
-              <tr>
-                <th scope="row">Google Gemini API</th>
-                <td data-label="Cost and sign-in">Free tier via Google AI Studio.</td>
-                <td data-label="Best for">Fastest cloud setup with no credit card.</td>
-              </tr>
-              <tr>
-                <th scope="row">Anthropic, OpenAI, DeepSeek, OpenRouter</th>
-                <td data-label="Cost and sign-in">Bring your own API key.</td>
-                <td data-label="Best for">Running your favorite frontier or low-cost model.</td>
-              </tr>
-              <tr>
-                <th scope="row">oMLX, Ollama, LM Studio</th>
-                <td data-label="Cost and sign-in">Free and fully offline.</td>
-                <td data-label="Best for">Air-gapped local inference. 16&nbsp;GB+ Apple Silicon Mac recommended.</td>
-              </tr>
-              <tr>
-                <th scope="row">Transcript-only</th>
-                <td data-label="Cost and sign-in">Free. Zero setup.</td>
-                <td data-label="Best for">Pure offline transcription, notes, and Markdown export.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- ──────────────────────────── Install ──────────────────────────── -->
-    <section class="section" id="install">
-      <div class="wrap">
-        <div class="section-head">
-          <p class="label">Install</p>
-          <h2>Up and running in a minute.</h2>
-          <p class="section-lede">Requires a Mac with Apple Silicon. Use Google Chrome if you want dual-track Google Meet tab capture.</p>
-        </div>
-
-        <div class="install">
-          <div class="install-row">
-            <div class="install-what">
-              <h3>One-line installer</h3>
-              <p>Installs <code>Mockery.app</code> straight into Applications.</p>
-            </div>
-            <div class="install-how">
-              <div class="cmd" role="group" aria-label="Installer command">
-                <code id="installCmd"><span class="prompt" aria-hidden="true">$ </span><span data-copy-text>curl -fsSL https://<wbr>raw.githubusercontent.com/<wbr>manthedan/<wbr>mockery/<wbr>main/<wbr>install.sh | sh</span></code>
-                <button type="button" class="btn-ink" data-copy="#installCmd">Copy</button>
-              </div>
-              <ol class="steps">
-                <li>Paste the command into Terminal.</li>
-                <li>Launch Mockery from Applications or Spotlight. It lives in your menu bar and opens the studio at <code>127.0.0.1:8765</code>.</li>
-                <li>First launch downloads the offline Parakeet speech engine once. Pick an auto-detected CLI, local model, or API key—or skip straight to transcript-only.</li>
-              </ol>
-            </div>
-          </div>
-
-          <div class="install-row">
-            <div class="install-what">
-              <h3>Run from source</h3>
-              <p>Prefer a git checkout? Run it with <a href="https://docs.astral.sh/uv/">uv</a>.</p>
-            </div>
-            <div class="install-how">
-              <div class="cmd cmd-stack" role="group" aria-label="Run from source commands">
-                <code id="uvCmd"><span data-copy-text>git clone https://<wbr>github.com/<wbr>manthedan/<wbr>mockery.git
+        <div class="install-row">
+          <div class="install-what"><h3>Run from source</h3><p>Prefer a git checkout? Run it with <a href="https://docs.astral.sh/uv/">uv</a>.</p></div>
+          <div class="install-how">
+            <div class="cmd cmd-stack" role="group" aria-label="Run from source commands"><code id="uvCmd"><span data-copy-text>git clone https://<wbr>github.com/<wbr>manthedan/<wbr>mockery.git
 cd mockery
-uv run mockery</span></code>
-                <button type="button" class="btn-quiet" data-copy="#uvCmd">Copy</button>
-              </div>
-              <p class="install-gh"><a class="btn-outline" href="https://github.com/manthedan/mockery">View Mockery on GitHub</a></p>
-            </div>
+uv run mockery</span></code><button type="button" class="btn-quiet" data-copy="#uvCmd">Copy</button></div>
+            <p class="install-gh"><a class="btn-outline" href="https://github.com/manthedan/mockery">View Mockery on GitHub</a></p>
           </div>
         </div>
       </div>
-    </section>
+    </div></section>
   </main>
 
   <footer class="footer">
     <div class="wrap footer-row">
-      <div>
-        <img class="only-dark" src="assets/wordmark-on-dark.svg" width="106" height="24" alt="Mockery" loading="lazy">
-        <img class="only-light" src="assets/wordmark-on-light.svg" width="106" height="24" alt="Mockery" loading="lazy">
-        <p>Local-first mock interview studio for Apple Silicon. MIT licensed.</p>
-      </div>
-      <div class="footer-links">
-        <a href="https://github.com/manthedan/mockery">GitHub</a>
-        <a href="https://github.com/manthedan/mockery/blob/main/LICENSE">License</a>
-        <a href="https://github.com/manthedan/mockery/issues">Issues</a>
-      </div>
+      <div><img class="only-dark" src="assets/wordmark-on-dark.svg" width="106" height="24" alt="Mockery" loading="lazy"><img class="only-light" src="assets/wordmark-on-light.svg" width="106" height="24" alt="Mockery" loading="lazy"><p>Local-first mock interview studio for Apple Silicon. MIT licensed.</p></div>
+      <div class="footer-links"><a href="https://github.com/manthedan/mockery">GitHub</a><a href="https://github.com/manthedan/mockery/blob/main/LICENSE">License</a><a href="https://github.com/manthedan/mockery/issues">Issues</a></div>
     </div>
     <div class="wrap"><p class="footer-note">Zero web fonts, analytics, or third-party scripts. Demo screens use synthetic people and sessions.</p></div>
   </footer>
-
   <div class="sr-only" aria-live="polite" data-live></div>
 </body>
 </html>
