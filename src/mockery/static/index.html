@@ -4,58 +4,38 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Mockery</title>
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231c1b18'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23fbfaf7'/%3E%3C/svg%3E"
-    />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231c1b18'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23fbfaf7'/%3E%3C/svg%3E" />
     <script>
       (() => {
-        const pref = localStorage.getItem("mockery_theme") || localStorage.getItem("mock_helper_theme") || "auto";
-        const prefersLight = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches;
-        const resolved = pref === "auto" ? (prefersLight ? "light" : "dark") : pref;
-        document.documentElement.setAttribute("data-theme-pref", pref);
-        document.documentElement.setAttribute("data-theme", resolved);
+        const p = localStorage.getItem("mockery_theme") || localStorage.getItem("mock_helper_theme") || "auto";
+        const r = p === "auto" ? (window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark") : p;
+        document.documentElement.setAttribute("data-theme-pref", p);
+        document.documentElement.setAttribute("data-theme", r);
       })();
     </script>
     <link rel="stylesheet" href="/static/styles.css?v=mockery5" />
   </head>
   <body>
     <div id="appShell" class="app-shell">
-      <!-- One quiet title bar. Its bottom hairline doubles as the 45-minute pacing clock. -->
       <header class="topbar">
         <div class="topbar-left">
           <div class="brand">
             <span id="brandDot" class="brand-dot" aria-hidden="true"></span>
             <span class="brand-name setup-only">Mockery</span>
           </div>
-
           <div class="popover-anchor session-only">
-            <button
-              id="sessionContextBtn"
-              class="session-title"
-              type="button"
-              aria-expanded="false"
-              aria-controls="sessionSetupPopover"
-              title="Edit role, format and audio"
-            >
+            <button id="sessionContextBtn" class="session-title" type="button" aria-expanded="false" aria-controls="sessionSetupPopover" title="Edit role, format and audio">
               <span id="contextRoleSummary" class="session-title-role">Untitled interview</span>
               <span id="contextTypeSummary" class="session-title-type">Behavioral</span>
-              <svg class="icon-xs chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M4.5 6.5L8 10l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
+              <svg class="icon-xs chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4.5 6.5L8 10l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </button>
-
             <div id="sessionSetupPopover" class="popover-panel hidden" role="dialog" aria-label="Interview details">
               <div class="popover-head">
                 <span class="popover-title">This interview</span>
                 <span id="phaseBadge" class="popover-status">Ready</span>
               </div>
-
               <div class="set-rows">
-                <label class="set-row">
-                  <span class="set-label">Role</span>
-                  <input id="roleInput" class="field-input" type="text" value="" placeholder="What role is this for?" />
-                </label>
+                <label class="set-row"><span class="set-label">Role</span><input id="roleInput" class="field-input" type="text" value="" placeholder="What role is this for?" /></label>
                 <label class="set-row">
                   <span class="set-label">Format</span>
                   <select id="typeSelect" class="field-select">
@@ -65,10 +45,7 @@
                     <option value="general">General</option>
                   </select>
                 </label>
-                <label class="set-row">
-                  <span class="set-label">Listen for</span>
-                  <input id="rubricInput" class="field-input" type="text" placeholder="Optional — ownership, scale, failure modes" />
-                </label>
+                <label class="set-row"><span class="set-label">Listen for</span><input id="rubricInput" class="field-input" type="text" placeholder="Optional — ownership, scale, failure modes" /></label>
                 <label class="set-row">
                   <span class="set-label">Audio</span>
                   <select id="modeSelect" class="field-select">
@@ -87,16 +64,13 @@
             </div>
           </div>
         </div>
-
         <div class="topbar-right">
           <div class="telemetry session-only" role="group" aria-label="Session status">
             <div id="liveTelemetryCluster" class="telemetry-group hidden">
               <div id="liveMetersGroup" class="meters hidden" title="Input levels">
-                <div class="meter" title="Your microphone">
-                  <div class="meter-track"><div id="meterYou" class="meter-fill"></div></div>
+                <div class="meter" title="Your microphone"><div class="meter-track"><div id="meterYou" class="meter-fill"></div></div>
                 </div>
-                <div id="candMeterWrap" class="meter" title="Candidate audio">
-                  <div class="meter-track"><div id="meterCand" class="meter-fill"></div></div>
+                <div id="candMeterWrap" class="meter" title="Candidate audio"><div class="meter-track"><div id="meterCand" class="meter-fill"></div></div>
                 </div>
               </div>
               <div id="ratioPill" class="talk-ratio" title="Share of talk time">
@@ -105,46 +79,25 @@
                 <span id="ratioCandText">Candidate —</span>
               </div>
             </div>
-
             <span id="captureStatusPill" class="capture-state" title="Recording status">
               <span class="capture-state-dot" aria-hidden="true"></span>
               <span id="captureStatusText">Not recording</span>
             </span>
-
             <div id="timerPill" class="clock" title="Elapsed of a 45-minute interview">
               <span id="timerText" class="clock-now">00:00</span>
               <span class="clock-total">/ 45:00</span>
             </div>
           </div>
-
-          <button id="startCaptureBtn" class="btn btn-primary session-only" type="button">
-            <span id="startCaptureLabel">Start recording</span>
-          </button>
-          <button id="stopCaptureBtn" class="btn btn-outline hidden session-only" type="button">
-            <span class="stop-sq" aria-hidden="true"></span>
-            <span id="stopCaptureLabel">End interview</span>
-          </button>
-
+          <button id="startCaptureBtn" class="btn btn-primary session-only" type="button"><span id="startCaptureLabel">Start recording</span></button>
+          <button id="stopCaptureBtn" class="btn btn-outline hidden session-only" type="button"><span class="stop-sq" aria-hidden="true"></span><span id="stopCaptureLabel">End interview</span></button>
           <div class="topbar-utils" role="group" aria-label="App">
             <button id="newSessionBtn" class="btn btn-ghost session-only" type="button" title="Start a new interview">New</button>
             <button id="historyBtn" class="btn btn-ghost session-only" type="button" title="Past interviews">History</button>
             <div id="downloadsAnchor" class="popover-anchor hidden">
-              <button
-                id="downloadsBtn"
-                class="btn btn-ghost downloads-trigger"
-                type="button"
-                aria-expanded="false"
-                aria-controls="downloadsPopover"
-                title="Model downloads"
-              >
+              <button id="downloadsBtn" class="btn btn-ghost downloads-trigger" type="button" aria-expanded="false" aria-controls="downloadsPopover" title="Model downloads">
                 <span class="dl-ring" aria-hidden="true">
-                  <svg class="dl-ring-svg" viewBox="0 0 20 20">
-                    <circle class="dl-ring-track" cx="10" cy="10" r="7.5" />
-                    <circle id="downloadsRingFill" class="dl-ring-fill" cx="10" cy="10" r="7.5" />
-                  </svg>
-                  <svg class="dl-ring-arrow" viewBox="0 0 16 16" fill="none">
-                    <path d="M8 3.75v6.75M5.25 8L8 10.75 10.75 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
+                  <svg class="dl-ring-svg" viewBox="0 0 20 20"><circle class="dl-ring-track" cx="10" cy="10" r="7.5" /><circle id="downloadsRingFill" class="dl-ring-fill" cx="10" cy="10" r="7.5" /></svg>
+                  <svg class="dl-ring-arrow" viewBox="0 0 16 16" fill="none"><path d="M8 3.75v6.75M5.25 8L8 10.75 10.75 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
                 </span>
                 <span id="downloadsBtnLabel" class="dl-trigger-label"></span>
               </button>
@@ -156,24 +109,12 @@
                 <div id="downloadsPopoverList" class="downloads-list"></div>
               </div>
             </div>
-            <button id="profileBtn" class="btn btn-ghost" type="button" title="Resume redaction, target job listing, and question banks">
-              <span>Profile</span>
-              <span id="profileReadyDot" class="tab-dot hidden" aria-hidden="true"></span>
-            </button>
-            <button id="settingsBtn" class="btn btn-ghost btn-icon" type="button" title="Settings" aria-label="Settings">
-              <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M2.5 4.75h5.25M11 4.75h2.5M2.5 11.25h2.5M8.25 11.25h5.25" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-                <circle cx="9.4" cy="4.75" r="1.6" stroke="currentColor" stroke-width="1.4" />
-                <circle cx="6.6" cy="11.25" r="1.6" stroke="currentColor" stroke-width="1.4" />
-              </svg>
-            </button>
+            <button id="profileBtn" class="btn btn-ghost" type="button" title="Resume redaction, target job listing, and question banks"><span>Profile</span><span id="profileReadyDot" class="tab-dot hidden" aria-hidden="true"></span></button>
+            <button id="settingsBtn" class="btn btn-ghost btn-icon" type="button" title="Settings" aria-label="Settings"><svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 4.75h5.25M11 4.75h2.5M2.5 11.25h2.5M8.25 11.25h5.25" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /><circle cx="9.4" cy="4.75" r="1.6" stroke="currentColor" stroke-width="1.4" /><circle cx="6.6" cy="11.25" r="1.6" stroke="currentColor" stroke-width="1.4" /></svg></button>
           </div>
         </div>
-
         <span class="pacing-line session-only" aria-hidden="true"><span id="timerProgress" class="pacing-fill"></span></span>
       </header>
-
-      <!-- Home: your past interviews on the left, the next one on the right. -->
       <main id="setupLaunchpad" class="home hidden">
         <aside class="home-sidebar" aria-label="Past interviews">
           <div class="home-sidebar-head">Mockery</div>
@@ -188,7 +129,6 @@
             </div>
           </div>
         </aside>
-
         <section class="home-main">
           <div class="home-form">
             <div id="homeModeSwitchRow" class="home-mode-switch-row">
@@ -198,31 +138,16 @@
               </div>
               <span id="homeModeCaption" class="home-mode-caption">Real-time transcript &amp; probes while you interview someone</span>
             </div>
-
             <label id="homeKickerLabel" class="home-kicker" for="setupRoleInput">New interview</label>
             <div class="home-role-wrap">
-              <textarea
-                id="setupRoleInput"
-                class="home-role"
-                rows="1"
-                placeholder="What role is this for?"
-                title="Click to edit the role"
-                spellcheck="false"
-                autocomplete="off"
-                enterkeyhint="done"
-              ></textarea>
-              <svg class="home-role-cue" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M10.6 3.2l2.2 2.2M3.25 12.75l.5-2.6 7.1-7.1a1.1 1.1 0 011.55 0l.55.55a1.1 1.1 0 010 1.55l-7.1 7.1-2.6.5z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
+              <textarea id="setupRoleInput" class="home-role" rows="1" placeholder="What role is this for?" title="Click to edit the role" spellcheck="false" autocomplete="off" enterkeyhint="done"></textarea>
+              <svg class="home-role-cue" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M10.6 3.2l2.2 2.2M3.25 12.75l.5-2.6 7.1-7.1a1.1 1.1 0 011.55 0l.55.55a1.1 1.1 0 010 1.55l-7.1 7.1-2.6.5z" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </div>
             <div id="homeJdTargetLine" class="home-jd-line hidden">
-              <svg class="home-jd-glyph" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M4 2.5v6.25a2 2 0 002 2h6.5M10 8l2.75 2.75L10 13.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
+              <svg class="home-jd-glyph" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 2.5v6.25a2 2 0 002 2h6.5M10 8l2.75 2.75L10 13.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
               <span id="homeJdTargetText" class="home-jd-text">Target job listing</span>
               <button id="homeApplyJdRoleBtn" class="chip-action hidden" type="button" title="Fill the role above from your active target job listing">Use listing role</button>
             </div>
-
             <div class="props">
               <div class="prop">
                 <span class="prop-label">Format</span>
@@ -233,7 +158,6 @@
                   <button type="button" class="seg-opt" data-setup-type="general">General</button>
                 </div>
               </div>
-
               <div id="copilotLaunchRows" class="launch-group">
                 <div class="prop">
                   <span class="prop-label">Audio</span>
@@ -242,22 +166,10 @@
                       <button type="button" class="seg-opt active" data-setup-mode="remote_meet">Google Meet</button>
                       <button type="button" class="seg-opt" data-setup-mode="in_person">One microphone</button>
                     </div>
-                    <p id="setupModeDesc" class="prop-note">
-                      Your mic and the Meet tab are captured separately. Wear headphones.
-                    </p>
+                    <p id="setupModeDesc" class="prop-note">Your mic and the Meet tab are captured separately. Wear headphones.</p>
                   </div>
                 </div>
-
-                <label class="prop">
-                  <span class="prop-label">Listen for</span>
-                  <input
-                    id="setupRubricInput"
-                    class="prop-input"
-                    type="text"
-                    placeholder="Optional — ownership, scale, failure modes"
-                  />
-                </label>
-
+                <label class="prop"><span class="prop-label">Listen for</span><input id="setupRubricInput" class="prop-input" type="text" placeholder="Optional — ownership, scale, failure modes" /></label>
                 <label class="prop" for="setupSaveAudioProxy">
                   <span class="prop-label">Recording</span>
                   <span class="check-line">
@@ -266,7 +178,6 @@
                   </span>
                 </label>
               </div>
-
               <div id="practiceLaunchRows" class="launch-group hidden">
                 <div class="prop">
                   <span class="prop-label">Questions</span>
@@ -276,12 +187,9 @@
                       <button type="button" class="seg-opt" data-practice-source="bank_only">Curated Bank</button>
                       <button type="button" class="seg-opt" data-practice-source="resume_jd_tailored">Resume + job listing</button>
                     </div>
-                    <p id="practiceSourceDesc" class="prop-note">
-                      Blends curated role-ranked prompts with questions tailored to your locally redacted resume &amp; job listing.
-                    </p>
+                    <p id="practiceSourceDesc" class="prop-note">Blends curated role-ranked prompts with questions tailored to your locally redacted resume &amp; job listing.</p>
                   </div>
                 </div>
-
                 <div class="prop">
                   <span class="prop-label">Level</span>
                   <div id="practiceLevelPills" class="seg" role="radiogroup" aria-label="Target level">
@@ -292,7 +200,6 @@
                     <button type="button" class="seg-opt" data-practice-level="Manager">Manager</button>
                   </div>
                 </div>
-
                 <div id="practiceFrameworkRow" class="prop">
                   <span class="prop-label">Structure</span>
                   <div class="prop-value">
@@ -301,12 +208,9 @@
                       <button type="button" class="seg-opt" data-practice-framework="star">STAR</button>
                       <button type="button" class="seg-opt" data-practice-framework="none">None</button>
                     </div>
-                    <p id="practiceFrameworkDesc" class="prop-note">
-                      Context → Action → Result → Learning. The live meter and coaching follow it.
-                    </p>
+                    <p id="practiceFrameworkDesc" class="prop-note">Context → Action → Result → Learning. The live meter and coaching follow it.</p>
                   </div>
                 </div>
-
                 <div class="prop">
                   <label class="prop-label" for="practiceQuestionPicker">Opening question</label>
                   <div class="prop-value">
@@ -315,58 +219,26 @@
                       <option value="__custom__">Write my own question…</option>
                     </select>
                     <div id="practiceMyQuestionRow" class="my-question-row hidden">
-                      <button type="button" id="practiceRemoveMyQuestionBtn" class="btn btn-ghost btn-sm">
-                        Remove from my questions
-                      </button>
+                      <button type="button" id="practiceRemoveMyQuestionBtn" class="btn btn-ghost btn-sm">Remove from my questions</button>
                     </div>
-                    <textarea
-                      id="practiceCustomQuestionInput"
-                      class="profile-textarea practice-custom-question hidden"
-                      rows="3"
-                      maxlength="6000"
-                      aria-label="Your own opening question"
-                      placeholder="Type or paste the question you want to practice."
-                    ></textarea>
+                    <textarea id="practiceCustomQuestionInput" class="profile-textarea practice-custom-question hidden" rows="3" maxlength="6000" aria-label="Your own opening question" placeholder="Type or paste the question you want to practice."></textarea>
                     <div id="practiceCustomQuestionTools" class="my-question-tools hidden">
-                      <label class="check-line" for="practiceKeepQuestionCheckbox" title="Saved questions appear in this list under My questions, for the format selected above.">
-                        <input id="practiceKeepQuestionCheckbox" class="switch" type="checkbox" role="switch" />
-                        <span>Keep in my questions</span>
-                      </label>
+                      <label class="check-line" for="practiceKeepQuestionCheckbox" title="Saved questions appear in this list under My questions, for the format selected above."><input id="practiceKeepQuestionCheckbox" class="switch" type="checkbox" role="switch" /><span>Keep in my questions</span></label>
                       <details id="practiceQuestionListDetails" class="my-question-list">
                         <summary>Add a list to my questions</summary>
-                        <textarea
-                          id="practiceQuestionListInput"
-                          class="profile-textarea practice-custom-question"
-                          rows="5"
-                          aria-label="A list of your own questions"
-                          placeholder="One question per line. If a question runs over several lines, leave a blank line between questions."
-                        ></textarea>
-                        <button type="button" id="practiceSaveQuestionListBtn" class="btn btn-outline btn-sm">
-                          Add to my questions
-                        </button>
+                        <textarea id="practiceQuestionListInput" class="profile-textarea practice-custom-question" rows="5" aria-label="A list of your own questions" placeholder="One question per line. If a question runs over several lines, leave a blank line between questions."></textarea>
+                        <button type="button" id="practiceSaveQuestionListBtn" class="btn btn-outline btn-sm">Add to my questions</button>
                       </details>
                     </div>
-                    <p id="practiceCustomQuestionNote" class="prop-note hidden">
-                      Email addresses, phone numbers and ID or card numbers are removed before a question is saved or used. Everything else, names included, goes to your AI provider as written.
-                    </p>
+                    <p id="practiceCustomQuestionNote" class="prop-note hidden">Email addresses, phone numbers and ID or card numbers are removed before a question is saved or used. Everything else, names included, goes to your AI provider as written.</p>
                   </div>
                 </div>
-
                 <div class="prop">
                   <span class="prop-label">Coaching</span>
                   <div class="prop-value practice-checks">
-                    <label class="check-line" for="practiceNudgesCheckbox">
-                      <input id="practiceNudgesCheckbox" class="switch" type="checkbox" role="switch" checked />
-                      <span>Live coach tips that lead with your strengths</span>
-                    </label>
-                    <label class="check-line" for="practiceHandsFreeCheckbox" title="The mic opens when the interviewer finishes, and one press of Space sends what you said. Turn off to type or review answers before sending.">
-                      <input id="practiceHandsFreeCheckbox" class="switch" type="checkbox" role="switch" checked />
-                      <span>Answer out loud, hands-free</span>
-                    </label>
-                    <label class="check-line" for="practiceVoiceCheckbox" title="Speak or click Stop speaking at any time to interrupt the interviewer instantly">
-                      <input id="practiceVoiceCheckbox" class="switch" type="checkbox" role="switch" checked />
-                      <span id="practiceVoiceLabel">Interviewer reads questions aloud</span>
-                    </label>
+                    <label class="check-line" for="practiceNudgesCheckbox"><input id="practiceNudgesCheckbox" class="switch" type="checkbox" role="switch" checked /><span>Live coach tips that lead with your strengths</span></label>
+                    <label class="check-line" for="practiceHandsFreeCheckbox" title="The mic opens when the interviewer finishes, and one press of Space sends what you said. Turn off to type or review answers before sending."><input id="practiceHandsFreeCheckbox" class="switch" type="checkbox" role="switch" checked /><span>Answer out loud, hands-free</span></label>
+                    <label class="check-line" for="practiceVoiceCheckbox" title="Speak or click Stop speaking at any time to interrupt the interviewer instantly"><input id="practiceVoiceCheckbox" class="switch" type="checkbox" role="switch" checked /><span id="practiceVoiceLabel">Interviewer reads questions aloud</span></label>
                     <div id="practiceKokoroUpgradeRow" class="practice-voice-row voice-status-line hidden">
                       <span class="voice-status-dot" aria-hidden="true"></span>
                       <span class="practice-voice-note">Using macOS voice</span>
@@ -381,156 +253,77 @@
                       <select id="practiceVoiceSelect" class="field-select practice-voice-select" aria-label="Interviewer voice">
                         <option value="af_heart">Heart (US · Warm)</option>
                       </select>
-                      <button id="practicePreviewVoiceBtn" class="btn btn-ghost btn-sm" type="button">
-                        Preview voice
-                      </button>
+                      <button id="practicePreviewVoiceBtn" class="btn btn-ghost btn-sm" type="button">Preview voice</button>
                     </div>
                   </div>
                 </div>
               </div>
-
               <div class="prop">
                 <span class="prop-label">Context</span>
                 <div class="prop-value home-profile-row">
-                  <span id="homeProfileSummary" class="home-profile-summary">
-                    Optional — upload resume (redacted locally) &amp; target job listing
-                  </span>
+                  <span id="homeProfileSummary" class="home-profile-summary">Optional — upload resume (redacted locally) &amp; target job listing</span>
                   <div class="home-profile-actions">
                     <button id="homeEditProfileBtn" class="btn btn-outline btn-sm" type="button">Profile &amp; job listing…</button>
                   </div>
                 </div>
               </div>
             </div>
-
             <div id="copilotLaunchCta" class="home-cta">
-              <button id="setupStartBtn" class="btn btn-primary btn-lg" type="button" aria-describedby="setupStartHint">
-                <span class="rec-dot" aria-hidden="true"></span>
-                <span>Start interview</span>
-              </button>
+              <button id="setupStartBtn" class="btn btn-primary btn-lg" type="button" aria-describedby="setupStartHint"><span class="rec-dot" aria-hidden="true"></span><span>Start interview</span></button>
               <span id="setupStartHint" class="home-cta-hint">Chrome will ask for your Meet tab, then your microphone.</span>
             </div>
-
             <div id="practiceLaunchCta" class="home-cta hidden">
-              <button id="practiceStartBtn" class="btn btn-primary btn-lg" type="button">
-                <span id="practiceStartBtnLabel">Start AI mock interview</span>
-              </button>
+              <button id="practiceStartBtn" class="btn btn-primary btn-lg" type="button"><span id="practiceStartBtnLabel">Start AI mock interview</span></button>
               <span id="practiceStartHint" class="home-cta-hint">Answer out loud. A supportive debrief follows.</span>
             </div>
           </div>
-
           <footer class="home-foot">
             <span id="asrBadge" class="asr-status hidden"><span id="asrBadgeText"></span></span>
             <div class="home-foot-actions">
-              <button id="homeSetupAiBtn" class="link-quiet hidden" type="button" title="Connect an AI assistant for live follow-ups and calibration">
-                Connect AI assistant
-              </button>
-              <button id="setupSimulateBtn" class="link-quiet" type="button" title="Open the workspace and type turns by hand">
-                Try it without audio
-              </button>
+              <button id="homeSetupAiBtn" class="link-quiet hidden" type="button" title="Connect an AI assistant for live follow-ups and calibration">Connect AI assistant</button>
+              <button id="setupSimulateBtn" class="link-quiet" type="button" title="Open the workspace and type turns by hand">Try it without audio</button>
             </div>
           </footer>
         </section>
       </main>
-
-      <!-- Workspace: transcript on the left, follow-ups or calibration on the right. -->
       <main id="workspaceGrid" class="workspace">
         <section class="transcript-pane">
           <div class="pane-bar">
             <span id="leftPaneTitle" class="sr-only">Phases</span>
             <div id="phaseNavStrip" class="phase-nav" role="navigation" aria-label="Jump to a phase"></div>
-
             <div class="pane-bar-actions">
               <div id="searchWrap" class="search-wrap hidden">
-                <input
-                  id="transcriptSearchInput"
-                  class="search-input"
-                  type="search"
-                  placeholder="Find in transcript"
-                  aria-label="Find in transcript"
-                />
+                <input id="transcriptSearchInput" class="search-input" type="search" placeholder="Find in transcript" aria-label="Find in transcript" />
               </div>
-
-              <button
-                id="speakerToggleBtn"
-                class="btn btn-ghost btn-sm hidden"
-                type="button"
-                title="Who is speaking into the single microphone (Tab switches)"
-              >
+              <button id="speakerToggleBtn" class="btn btn-ghost btn-sm hidden" type="button" title="Who is speaking into the single microphone (Tab switches)">
                 <span class="speaker-prefix">Speaker</span>
                 <span id="diarizerModeDot" class="mini-dot"></span>
                 <span id="manualSpeakerLabel">Auto</span>
                 <kbd id="speakerTabKbd" class="hidden">Tab</kbd>
               </button>
-
-              <button
-                id="swapAllSpeakersBtn"
-                class="btn btn-ghost btn-sm hidden"
-                type="button"
-                title="Swap You and Candidate across the whole transcript"
-              >
-                Swap speakers
-              </button>
-
+              <button id="swapAllSpeakersBtn" class="btn btn-ghost btn-sm hidden" type="button" title="Swap You and Candidate across the whole transcript">Swap speakers</button>
               <button id="newCardBtn" class="btn btn-ghost btn-sm" type="button" title="Start a new card from here">
                 New card <kbd>N</kbd>
               </button>
-
-              <button id="toggleSearchBtn" class="btn btn-ghost btn-icon" type="button" title="Find in transcript" aria-label="Find in transcript">
-                <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                  <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4" />
-                  <path d="M10.5 10.5L13.75 13.75" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-                </svg>
-              </button>
-
+              <button id="toggleSearchBtn" class="btn btn-ghost btn-icon" type="button" title="Find in transcript" aria-label="Find in transcript"><svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4" /><path d="M10.5 10.5L13.75 13.75" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg></button>
               <div class="popover-anchor">
-                <button
-                  id="transcriptMenuBtn"
-                  class="btn btn-ghost btn-icon"
-                  type="button"
-                  aria-expanded="false"
-                  aria-controls="transcriptMenuPopover"
-                  title="More"
-                  aria-label="More transcript actions"
-                >
-                  <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                    <circle cx="3.5" cy="8" r="1.15" fill="currentColor" />
-                    <circle cx="8" cy="8" r="1.15" fill="currentColor" />
-                    <circle cx="12.5" cy="8" r="1.15" fill="currentColor" />
-                  </svg>
-                </button>
+                <button id="transcriptMenuBtn" class="btn btn-ghost btn-icon" type="button" aria-expanded="false" aria-controls="transcriptMenuPopover" title="More" aria-label="More transcript actions"><svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="3.5" cy="8" r="1.15" fill="currentColor" /><circle cx="8" cy="8" r="1.15" fill="currentColor" /><circle cx="12.5" cy="8" r="1.15" fill="currentColor" /></svg></button>
                 <div id="transcriptMenuPopover" class="menu-popover hidden" role="menu">
-                  <button id="regroupBtn" class="menu-item" type="button" role="menuitem">
-                    <span>Regroup cards</span>
-                    <span class="menu-hint">Tidy boundaries</span>
-                  </button>
-                  <button id="menuSwapSpeakersBtn" class="menu-item" type="button" role="menuitem">
-                    <span>Swap speakers</span>
-                    <span class="menu-hint">You ↔ Candidate</span>
-                  </button>
+                  <button id="regroupBtn" class="menu-item" type="button" role="menuitem"><span>Regroup cards</span><span class="menu-hint">Tidy boundaries</span></button>
+                  <button id="menuSwapSpeakersBtn" class="menu-item" type="button" role="menuitem"><span>Swap speakers</span><span class="menu-hint">You ↔ Candidate</span></button>
                   <div class="menu-sep"></div>
-                  <button id="exportInterviewerMdBtn" class="menu-item" type="button" role="menuitem">
-                    <span>Export debrief</span>
-                    <span class="menu-hint">Markdown</span>
-                  </button>
-                  <button id="exportCandidateMdBtn" class="menu-item" type="button" role="menuitem">
-                    <span>Export candidate copy</span>
-                    <span class="menu-hint">Markdown</span>
-                  </button>
+                  <button id="exportInterviewerMdBtn" class="menu-item" type="button" role="menuitem"><span>Export debrief</span><span class="menu-hint">Markdown</span></button>
+                  <button id="exportCandidateMdBtn" class="menu-item" type="button" role="menuitem"><span>Export candidate copy</span><span class="menu-hint">Markdown</span></button>
                   <div class="menu-sep"></div>
-                  <button id="toggleSimulatorBtn" class="menu-item" type="button" role="menuitem">
-                    <span id="toggleSimulatorLabel">Type turns by hand</span>
-                    <span class="menu-hint">For testing</span>
-                  </button>
+                  <button id="toggleSimulatorBtn" class="menu-item" type="button" role="menuitem"><span id="toggleSimulatorLabel">Type turns by hand</span><span class="menu-hint">For testing</span></button>
                 </div>
               </div>
             </div>
           </div>
-
           <div class="transcript-scroll-shell">
             <div id="qaList" class="qa-list"></div>
             <button id="jumpToBottomBtn" class="jump-live-btn hidden" type="button">↓ Latest</button>
           </div>
-
           <form id="manualForm" class="manual-composer hidden">
             <select id="manualRoleSelect" class="field-select field-select-sm">
               <option value="interviewer">You</option>
@@ -540,7 +333,6 @@
             <button type="submit" class="btn btn-outline">Add</button>
           </form>
         </section>
-
         <aside class="copilot-pane">
           <div class="pane-bar">
             <div class="tabs" role="tablist">
@@ -550,15 +342,8 @@
                 <span id="calibReadyDot" class="tab-dot hidden" aria-hidden="true"></span>
               </button>
             </div>
-
-            <button id="toggleWideCalibBtn" class="btn btn-ghost btn-icon" type="button" title="Widen this pane" aria-label="Widen this pane">
-              <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M6.5 3.5H3.5v3M9.5 12.5h3v-3M3.5 3.5L7 7M12.5 12.5L9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
-            </button>
+            <button id="toggleWideCalibBtn" class="btn btn-ghost btn-icon" type="button" title="Widen this pane" aria-label="Widen this pane"><svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6.5 3.5H3.5v3M9.5 12.5h3v-3M3.5 3.5L7 7M12.5 12.5L9 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
           </div>
-
-          <!-- Follow-ups: a teleprompter. One glance, three questions. -->
           <div id="probesView" class="copilot-body">
             <div class="probes-context">
               <span id="selectedQaLabel" class="probes-context-label"></span>
@@ -569,8 +354,6 @@
             </div>
             <div id="probesContent"></div>
           </div>
-
-          <!-- Calibration: your call, then the evidence, read as one document. -->
           <div id="calibrationView" class="copilot-body hidden">
             <section id="verdictCompareCard" class="verdict hidden">
               <h2 id="verdictHeadline" class="verdict-headline"></h2>
@@ -580,13 +363,9 @@
               </div>
               <div id="phaseSignalsStrip" class="phase-table"></div>
             </section>
-
             <section id="selfRatingCard" class="blind-call">
               <h2 class="blind-title">Make your call first.</h2>
-              <p class="blind-sub">
-                Commit to a verdict before you see the evidence. The audit then checks it against what was actually said.
-              </p>
-
+              <p class="blind-sub">Commit to a verdict before you see the evidence. The audit then checks it against what was actually said.</p>
               <select id="selfHireSignal" class="sr-only" aria-label="Hire signal">
                 <option value="strong_hire">Strong Hire</option>
                 <option value="lean_hire" selected>Lean Hire</option>
@@ -599,20 +378,17 @@
                 <button type="button" class="seg-opt" data-signal="lean_no_hire">Lean No</button>
                 <button type="button" class="seg-opt" data-signal="strong_no_hire">Strong No</button>
               </div>
-
               <div class="blind-fields">
                 <input id="selfLevelInput" class="line-input" type="text" placeholder="Level you'd place them at" />
                 <input id="selfRationaleInput" class="line-input" type="text" placeholder="Strongest signal you saw" />
                 <input id="selfConcernInput" class="line-input" type="text" placeholder="Biggest gap or unverified claim" />
               </div>
-
               <div class="blind-actions">
                 <button id="runCalibrationBtn" class="btn btn-primary btn-lg" type="button">Reveal the audit</button>
                 <button id="collapseSelfRatingBtn" class="btn btn-ghost btn-lg hidden" type="button">Cancel</button>
                 <span id="blindCallNote" class="blind-note"></span>
               </div>
             </section>
-
             <div class="report-shell">
               <div id="reportToolbar" class="report-toolbar hidden">
                 <div id="reportSectionNav" class="report-nav" role="tablist" aria-label="Audit sections"></div>
@@ -623,121 +399,51 @@
           </div>
         </aside>
       </main>
-
-      <!-- AI Mock Practice Workspace: Solo AI Interviewer, optional System Design/Coding Studio, & Supportive CARL Coach -->
       <main id="practiceWorkspace" class="practice-workspace hidden" aria-label="AI Mock Practice">
         <div class="practice-bar">
           <div class="practice-bar-left">
             <button id="practiceHomeBtn" class="btn btn-ghost btn-sm studio-back" type="button" title="Save and return home"><svg class="icon-xs" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M9.75 3.5L5.25 8l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg><span>Home</span></button>
-            <button id="practiceConvToggleBtn" class="btn btn-ghost btn-icon btn-sm conv-toggle" type="button" aria-pressed="false" aria-controls="practiceActiveView" title="Hide conversation — focus on your workspace" aria-label="Hide conversation — focus on your workspace">
-              <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <rect x="2.25" y="3.25" width="11.5" height="9.5" rx="2" stroke="currentColor" stroke-width="1.4" />
-                <path d="M6.5 3.5v9" stroke="currentColor" stroke-width="1.4" />
-                <rect class="conv-toggle-pane" x="3.6" y="4.6" width="1.9" height="6.8" rx="0.6" fill="currentColor" />
-              </svg>
-              <span class="conv-toggle-dot" aria-hidden="true"></span>
-            </button>
+            <button id="practiceConvToggleBtn" class="btn btn-ghost btn-icon btn-sm conv-toggle" type="button" aria-pressed="false" aria-controls="practiceActiveView" title="Hide conversation — focus on your workspace" aria-label="Hide conversation — focus on your workspace"><svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.25" y="3.25" width="11.5" height="9.5" rx="2" stroke="currentColor" stroke-width="1.4" /><path d="M6.5 3.5v9" stroke="currentColor" stroke-width="1.4" /><rect class="conv-toggle-pane" x="3.6" y="4.6" width="1.9" height="6.8" rx="0.6" fill="currentColor" /></svg><span class="conv-toggle-dot" aria-hidden="true"></span></button>
             <span class="studio-bar-rule" aria-hidden="true"></span>
             <div class="practice-title-block">
               <span id="practiceRoleTitle" class="practice-role-title">Practice interview</span>
               <span id="practiceMetaPill" class="practice-meta-pill">Behavioral · Senior</span>
             </div>
             <span id="practiceProgressBadge" class="practice-progress-badge">Q1 of 4</span>
-            <button
-              id="practiceWorkspaceSaveStatus"
-              class="practice-save-pill hidden"
-              type="button"
-              title="Workspace autosave status"
-              disabled
-            >
-              Saved
-            </button>
+            <button id="practiceWorkspaceSaveStatus" class="practice-save-pill hidden" type="button" title="Workspace autosave status" disabled>Saved</button>
           </div>
-
           <div class="practice-bar-right">
             <button id="practiceBargeInBtn" class="btn btn-outline btn-sm practice-speaking-btn hidden" type="button" title="Stop AI voice immediately">
               <span class="speaking-bars" aria-hidden="true"><span></span><span></span><span></span></span>
               <span id="practiceBargeInLabel">Stop speaking</span>
             </button>
-            <button id="practiceVoiceToggleBtn" class="studio-pill" type="button" aria-pressed="true" title="Turn the interviewer's voice on or off">
-              <svg class="icon-sm studio-pill-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M2.5 6.25h2.1L8 3.5v9L4.6 9.75H2.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
-                <path class="voice-waves" d="M10.4 5.9a3 3 0 010 4.2M12.2 4.2a5.4 5.4 0 010 7.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
-                <path class="voice-mute" d="M10.75 6.25l3 3.5M13.75 6.25l-3 3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" />
-              </svg>
-              <span id="practiceVoiceToggleLabel">Voice on</span>
-            </button>
-            <button id="practiceHintBtn" class="btn btn-ghost btn-sm studio-action" type="button" title="Ask the supportive coach for a gentle hint">
-              Hint
-            </button>
-            <button id="practiceNextQBtn" class="btn btn-ghost btn-sm studio-action" type="button" title="Move to the next question">
-              Next Q
-            </button>
-            <button id="practiceDebriefBtn" class="btn btn-outline btn-sm practice-end-btn" type="button" title="Finish the session and get your coaching debrief">
-              End &amp; Debrief
-            </button>
+            <button id="practiceVoiceToggleBtn" class="studio-pill" type="button" aria-pressed="true" title="Turn the interviewer's voice on or off"><svg class="icon-sm studio-pill-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 6.25h2.1L8 3.5v9L4.6 9.75H2.5z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" /><path class="voice-waves" d="M10.4 5.9a3 3 0 010 4.2M12.2 4.2a5.4 5.4 0 010 7.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /><path class="voice-mute" d="M10.75 6.25l3 3.5M13.75 6.25l-3 3.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" /></svg><span id="practiceVoiceToggleLabel">Voice on</span></button>
+            <button id="practiceHintBtn" class="btn btn-ghost btn-sm studio-action" type="button" title="Ask the supportive coach for a gentle hint">Hint</button>
+            <button id="practiceNextQBtn" class="btn btn-ghost btn-sm studio-action" type="button" title="Move to the next question">Next Q</button>
+            <button id="practiceDebriefBtn" class="btn btn-outline btn-sm practice-end-btn" type="button" title="Finish the session and get your coaching debrief">End &amp; Debrief</button>
             <span class="studio-bar-rule" aria-hidden="true"></span>
             <button id="practiceProfileBtn" class="btn btn-ghost btn-icon btn-sm" type="button" title="Profile, target job listing &amp; question banks" aria-label="Profile">
-              <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <circle cx="8" cy="5.5" r="2.6" stroke="currentColor" stroke-width="1.4" />
-                <path d="M2.9 13.4c.7-2.2 2.7-3.5 5.1-3.5s4.4 1.3 5.1 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-              </svg>
-            </button>
-            <button id="practiceSettingsBtn" class="btn btn-ghost btn-icon btn-sm" type="button" title="Settings" aria-label="Settings">
-              <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M2.5 4.75h5.25M11 4.75h2.5M2.5 11.25h2.5M8.25 11.25h5.25" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-                <circle cx="9.4" cy="4.75" r="1.6" stroke="currentColor" stroke-width="1.4" />
-                <circle cx="6.6" cy="11.25" r="1.6" stroke="currentColor" stroke-width="1.4" />
-              </svg>
-            </button>
+              <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6" stroke="currentColor" stroke-width="1.4" /><path d="M2.9 13.4c.7-2.2 2.7-3.5 5.1-3.5s4.4 1.3 5.1 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg></button>
+            <button id="practiceSettingsBtn" class="btn btn-ghost btn-icon btn-sm" type="button" title="Settings" aria-label="Settings"><svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 4.75h5.25M11 4.75h2.5M2.5 11.25h2.5M8.25 11.25h5.25" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /><circle cx="9.4" cy="4.75" r="1.6" stroke="currentColor" stroke-width="1.4" /><circle cx="6.6" cy="11.25" r="1.6" stroke="currentColor" stroke-width="1.4" /></svg></button>
           </div>
         </div>
-
         <div class="practice-grid">
           <section class="practice-main">
-            <!-- Extensible studio slot for System Design Canvas & Coding Studio -->
             <div id="practiceStudioSlot" class="practice-studio-slot hidden"></div>
-
-            <!-- Split studio divider: drag to resize, double-click to reset (shown only beside a studio) -->
-            <div
-              id="practiceSplitHandle"
-              class="practice-split-handle"
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize conversation and workspace"
-              aria-controls="practiceActiveView"
-              aria-valuemin="22"
-              aria-valuemax="48"
-              aria-valuenow="30"
-              tabindex="0"
-              title="Drag to resize · double-click to reset"
-            ></div>
-
-            <!-- Active Interview View -->
+            <div id="practiceSplitHandle" class="practice-split-handle" role="separator" aria-orientation="vertical" aria-label="Resize conversation and workspace" aria-controls="practiceActiveView" aria-valuemin="22" aria-valuemax="48" aria-valuenow="30" tabindex="0" title="Drag to resize · double-click to reset"></div>
             <div id="practiceActiveView" class="practice-active-view">
               <div id="practiceFeed" class="practice-feed" aria-live="polite"></div>
-
               <div id="practiceComposerWrap" class="practice-composer">
                 <div class="practice-composer-input-row composer-dock">
                   <button id="practiceMicBtn" class="practice-mic-btn mic-hero" type="button" title="Answer out loud (Space) — transcribed on this Mac. Starting to speak silences the interviewer instantly.">
                     <span class="mic-orb" aria-hidden="true">
-                      <svg class="mic-glyph" viewBox="0 0 16 16" fill="none">
-                        <rect x="5.75" y="1.75" width="4.5" height="8" rx="2.25" stroke="currentColor" stroke-width="1.4" />
-                        <path d="M3.25 7.75a4.75 4.75 0 009.5 0M8 12.5v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-                      </svg>
+                      <svg class="mic-glyph" viewBox="0 0 16 16" fill="none"><rect x="5.75" y="1.75" width="4.5" height="8" rx="2.25" stroke="currentColor" stroke-width="1.4" /><path d="M3.25 7.75a4.75 4.75 0 009.5 0M8 12.5v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
                       <span class="mic-dot"></span>
                     </span>
                     <span id="practiceMicLabel">Speak answer</span>
                   </button>
-                  <textarea
-                    id="practiceAnswerInput"
-                    class="practice-textarea"
-                    rows="2"
-                    placeholder="Speak, or type your answer here…"
-                  ></textarea>
-                  <button id="practiceSendBtn" class="btn btn-primary practice-send-btn" type="button">
-                    Send
-                  </button>
+                  <textarea id="practiceAnswerInput" class="practice-textarea" rows="2" placeholder="Speak, or type your answer here…"></textarea>
+                  <button id="practiceSendBtn" class="btn btn-primary practice-send-btn" type="button">Send</button>
                 </div>
                 <div class="practice-composer-tools">
                   <span id="practiceMicStatus" class="practice-mic-status">Transcribed privately on this Mac</span>
@@ -748,11 +454,8 @@
                 </div>
               </div>
             </div>
-
-            <!-- Completed Supportive CARL Debrief View -->
             <div id="practiceDebriefView" class="practice-debrief-view hidden">
               <div id="practiceDebriefContent" class="practice-debrief-content"></div>
-
               <section id="practiceRetryCard" class="practice-retry-card hidden">
                 <div id="practiceRetryHead" class="practice-retry-head">
                   <div class="practice-retry-headline">
@@ -766,8 +469,6 @@
                   </div>
                 </div>
                 <p id="practiceRetryPrompt" class="practice-retry-prompt"></p>
-                <!-- The rep: composer + timer. Once a retry is scored, the result moves above it
-                     (practice_studio.js) and this becomes the quieter "another rep" block. -->
                 <div id="practiceRetryRep" class="retry-rep">
                   <div id="practiceRetryRepHead" class="retry-rep-head">
                     <p id="practiceRetryAgainHint" class="retry-again-hint hidden">Want another rep?</p>
@@ -775,20 +476,12 @@
                   <div class="practice-composer-input-row composer-dock retry-dock">
                     <button id="practiceRetryMicBtn" class="practice-mic-btn mic-hero" type="button" title="Speak your retry — the 45-second timer starts with you if it isn't already running">
                       <span class="mic-orb" aria-hidden="true">
-                        <svg class="mic-glyph" viewBox="0 0 16 16" fill="none">
-                          <rect x="5.75" y="1.75" width="4.5" height="8" rx="2.25" stroke="currentColor" stroke-width="1.4" />
-                          <path d="M3.25 7.75a4.75 4.75 0 009.5 0M8 12.5v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-                        </svg>
+                        <svg class="mic-glyph" viewBox="0 0 16 16" fill="none"><rect x="5.75" y="1.75" width="4.5" height="8" rx="2.25" stroke="currentColor" stroke-width="1.4" /><path d="M3.25 7.75a4.75 4.75 0 009.5 0M8 12.5v2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
                         <span class="mic-dot"></span>
                       </span>
                       <span id="practiceRetryMicLabel">Speak retry</span>
                     </button>
-                    <textarea
-                      id="practiceRetryInput"
-                      class="practice-textarea"
-                      rows="2"
-                      placeholder="Say the stronger version, or type it here…"
-                    ></textarea>
+                    <textarea id="practiceRetryInput" class="practice-textarea" rows="2" placeholder="Say the stronger version, or type it here…"></textarea>
                     <button id="practiceRetrySubmitBtn" class="btn btn-primary practice-send-btn retry-submit-btn" type="button" disabled>Evaluate retry</button>
                   </div>
                   <div class="practice-composer-tools">
@@ -799,7 +492,6 @@
                 </div>
                 <div id="practiceRetryHistory" class="practice-retry-history"></div>
               </section>
-
               <div class="practice-debrief-footer">
                 <button id="practiceToggleTranscriptBtn" class="btn btn-ghost transcript-toggle" type="button" aria-expanded="false">Show full transcript</button>
                 <span class="debrief-footer-spacer" aria-hidden="true"></span>
@@ -809,7 +501,6 @@
               <div id="practiceDebriefTranscript" class="practice-debrief-transcript hidden"></div>
             </div>
           </section>
-
           <aside class="practice-side" aria-label="Supportive Coach">
             <section id="practiceMeterCard" class="practice-side-card practice-meter-card">
               <div class="practice-side-head">
@@ -826,17 +517,13 @@
                 <div class="carl-pill" data-carl-dim="learning"><span class="carl-letter">L</span><span class="carl-name">Learning</span><span class="carl-state">Pending</span></div>
               </div>
             </section>
-
             <section id="practiceCoachCard" class="practice-side-card practice-coach-card">
               <div class="practice-side-head">
                 <span class="practice-kicker">Supportive Coach</span>
                 <span id="practiceCoachTone" class="practice-coach-tone">Ready</span>
               </div>
-              <p id="practiceCoachMessage" class="practice-coach-msg">
-                Take a steady breath — think out loud, lead with clear context, and focus on what you personally decided and learned.
-              </p>
+              <p id="practiceCoachMessage" class="practice-coach-msg">Take a steady breath — think out loud, lead with clear context, and focus on what you personally decided and learned.</p>
             </section>
-
             <section id="practiceRoadmapCard" class="practice-side-card practice-roadmap-card">
               <div class="practice-side-head">
                 <span id="practiceRoadmapKicker" class="practice-kicker">Question Roadmap</span>
@@ -846,22 +533,11 @@
           </aside>
         </div>
       </main>
-
       <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
     </div>
-
-    <!-- Settings -->
     <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
       <div class="modal-card">
-        <div class="modal-header">
-          <h3 id="settingsModalTitle">Settings</h3>
-          <button id="closeSettingsBtn" class="btn btn-ghost btn-icon" type="button" aria-label="Close settings">
-            <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-            </svg>
-          </button>
-        </div>
-
+        <div class="modal-header"><h3 id="settingsModalTitle">Settings</h3><button id="closeSettingsBtn" class="btn btn-ghost btn-icon" type="button" aria-label="Close settings"><svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg></button></div>
         <div class="modal-body">
           <div class="set-rows">
             <div class="set-row">
@@ -877,7 +553,6 @@
               <select id="parakeetModelSelect" class="field-select"></select>
             </label>
           </div>
-
           <div class="set-section">
             <div class="set-section-head">
               <div>
@@ -886,9 +561,7 @@
               </div>
               <button id="testLlmBtn" class="btn btn-outline btn-sm" type="button">Test connection</button>
             </div>
-
             <div id="testLlmResult" class="test-result hidden" role="status" aria-live="polite"></div>
-
             <div class="set-rows">
               <label class="set-row">
                 <span class="set-label">Provider</span>
@@ -900,7 +573,6 @@
                   </span>
                 </span>
               </label>
-
               <div id="apiKeyRow" class="set-row">
                 <label class="set-label" for="llmApiKeyInput">API key</label>
                 <span class="set-value">
@@ -908,7 +580,6 @@
                   <span id="maskedKeyHint" class="set-note"></span>
                 </span>
               </div>
-
               <div id="localModelRow" class="set-row hidden">
                 <label class="set-label" for="localModelSelect">Local model</label>
                 <span class="set-value">
@@ -916,15 +587,10 @@
                   <span id="localRamNote" class="set-note"></span>
                 </span>
               </div>
-
               <details id="advancedLlmDetails" class="advanced-details">
                 <summary class="advanced-summary">Model IDs &amp; endpoint (optional)</summary>
                 <div class="set-rows-nested advanced-body">
-                  <label id="baseUrlRow" class="set-row">
-                    <span class="set-label">Base URL</span>
-                    <input id="llmBaseUrlInput" class="field-input field-input-mono" type="text" />
-                  </label>
-
+                  <label id="baseUrlRow" class="set-row"><span class="set-label">Base URL</span><input id="llmBaseUrlInput" class="field-input field-input-mono" type="text" /></label>
                   <div class="set-row">
                     <label class="set-label" for="llmFastModelInput">Follow-ups</label>
                     <span class="set-value">
@@ -936,7 +602,6 @@
                       <input id="llmFastModelInput" class="field-input field-input-mono" type="text" placeholder="Model ID" aria-label="Follow-ups model ID" spellcheck="false" autocomplete="off" />
                     </span>
                   </div>
-
                   <div class="set-row">
                     <label class="set-label" for="llmCalibModelInput">Calibration</label>
                     <span class="set-value">
@@ -953,7 +618,6 @@
               </details>
             </div>
           </div>
-
           <div id="settingsAddonsSection" class="set-section">
             <div class="set-section-head">
               <div>
@@ -972,7 +636,6 @@
             </div>
             <div id="addonsPacksList" class="addons-list"></div>
           </div>
-
           <div class="set-section">
             <div class="set-section-head">
               <div>
@@ -983,7 +646,6 @@
             </div>
           </div>
         </div>
-
         <div class="modal-footer">
           <span class="modal-kbd-hints"><kbd>esc</kbd> to close · <kbd>⌘↵</kbd> to save</span>
           <div class="modal-footer-btns">
@@ -993,42 +655,28 @@
         </div>
       </div>
     </div>
-
-    <!-- First-run welcome / 2-step setup wizard -->
     <div id="onboardingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="onboardingModalTitle">
       <div class="modal-card onboarding-card">
         <div class="modal-header onboard-header">
           <div class="onboard-head-wrap">
             <h3 id="onboardingModalTitle">Welcome to Mockery</h3>
-            <button id="closeOnboardingBtn" class="btn btn-ghost btn-icon" type="button" aria-label="Close setup">
-              <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-              </svg>
-            </button>
+            <button id="closeOnboardingBtn" class="btn btn-ghost btn-icon" type="button" aria-label="Close setup"><svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg></button>
           </div>
           <div class="onboard-steps" role="tablist" aria-label="Setup progress">
-            <button type="button" class="onboard-step-pill active" data-onboard-step="ai" role="tab" aria-selected="true">
-              <span class="onboard-step-num">1</span><span class="onboard-step-label">Connect AI</span>
-            </button>
+            <button type="button" class="onboard-step-pill active" data-onboard-step="ai" role="tab" aria-selected="true"><span class="onboard-step-num">1</span><span class="onboard-step-label">Connect AI</span></button>
             <span class="onboard-step-rail" aria-hidden="true"></span>
-            <button type="button" class="onboard-step-pill" data-onboard-step="packs" role="tab" aria-selected="false">
-              <span class="onboard-step-num">2</span><span class="onboard-step-label">Voice &amp; add-ons</span>
-            </button>
+            <button type="button" class="onboard-step-pill" data-onboard-step="packs" role="tab" aria-selected="false"><span class="onboard-step-num">2</span><span class="onboard-step-label">Voice &amp; add-ons</span></button>
           </div>
         </div>
-
         <div class="modal-body">
-          <!-- Step 1: AI Provider -->
           <div id="onboardStepAi">
             <p class="onboarding-intro">
               Live speech transcription runs <strong>100% locally on your Mac</strong>. Choose an AI assistant for Practice Mode, live follow-up probes, and calibration — or skip to start with transcripts only.
             </p>
-
             <div id="onboardDetectedSection" class="onboard-group hidden">
               <div class="set-section-title">Detected on your Mac (one click, no API key)</div>
               <div id="onboardDetectedList" class="onboard-detected-list"></div>
             </div>
-
             <div class="onboard-group">
               <div class="set-section-title">Or connect a cloud API key</div>
               <div id="onboardCloudPills" class="seg onboard-pills" role="radiogroup" aria-label="Cloud provider">
@@ -1049,13 +697,10 @@
               <div id="onboardStatus" class="test-result hidden" role="status" aria-live="polite"></div>
             </div>
           </div>
-
-          <!-- Step 2: Local Voice & Packs -->
           <div id="onboardStepPacks" class="hidden">
             <p class="onboarding-intro">
               Give your interviewer a <strong>natural voice</strong>. It runs entirely on this Mac — no account, no fees — and you can switch or remove it anytime.
             </p>
-
             <div class="onboard-voice-grid">
               <div id="onboardPhononCard" class="onboard-hero-pack is-recommended">
                 <div class="onboard-hero-pack-main">
@@ -1069,18 +714,11 @@
                 </div>
                 <div class="onboard-hero-pack-actions">
                   <span id="onboardPhononBadge" class="addon-state-badge is-ok hidden">Installed</span>
-                  <button id="onboardPhononPreviewBtn" class="btn btn-outline btn-sm preview-btn hidden" type="button">
-                    Preview Phonon
-                  </button>
-                  <button id="onboardPhononInstallBtn" class="btn btn-primary btn-sm" type="button">
-                    Install Phonon
-                  </button>
-                  <button id="onboardPhononCancelBtn" class="btn btn-ghost btn-sm hidden" type="button">
-                    Cancel
-                  </button>
+                  <button id="onboardPhononPreviewBtn" class="btn btn-outline btn-sm preview-btn hidden" type="button">Preview Phonon</button>
+                  <button id="onboardPhononInstallBtn" class="btn btn-primary btn-sm" type="button">Install Phonon</button>
+                  <button id="onboardPhononCancelBtn" class="btn btn-ghost btn-sm hidden" type="button">Cancel</button>
                 </div>
               </div>
-
               <div id="onboardKokoroCard" class="onboard-hero-pack">
                 <div class="onboard-hero-pack-main">
                   <div class="onboard-hero-pack-title">
@@ -1093,26 +731,18 @@
                 </div>
                 <div class="onboard-hero-pack-actions">
                   <span id="onboardKokoroBadge" class="addon-state-badge is-ok hidden">Installed</span>
-                  <button id="onboardKokoroPreviewBtn" class="btn btn-outline btn-sm preview-btn hidden" type="button">
-                    Preview Kokoro
-                  </button>
-                  <button id="onboardKokoroInstallBtn" class="btn btn-outline btn-sm" type="button">
-                    Install Kokoro
-                  </button>
-                  <button id="onboardKokoroCancelBtn" class="btn btn-ghost btn-sm hidden" type="button">
-                    Cancel
-                  </button>
+                  <button id="onboardKokoroPreviewBtn" class="btn btn-outline btn-sm preview-btn hidden" type="button">Preview Kokoro</button>
+                  <button id="onboardKokoroInstallBtn" class="btn btn-outline btn-sm" type="button">Install Kokoro</button>
+                  <button id="onboardKokoroCancelBtn" class="btn btn-ghost btn-sm hidden" type="button">Cancel</button>
                 </div>
               </div>
             </div>
-
             <div class="onboard-group">
               <div class="set-section-title">Optional extras</div>
               <div id="onboardOptionalPacksList" class="onboard-packs-list"></div>
             </div>
           </div>
         </div>
-
         <div class="modal-footer onboard-footer">
           <div class="onboard-footer-left">
             <button id="onboardSkipBtn" class="link-quiet" type="button">Skip — transcripts only for now</button>
@@ -1126,33 +756,18 @@
         </div>
       </div>
     </div>
-
-    <!-- Past interviews -->
     <div id="historyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
       <div class="modal-card modal-card-wide">
-        <div class="modal-header">
-          <h3 id="historyModalTitle">Interviews</h3>
-          <button id="closeHistoryBtn" class="btn btn-ghost btn-icon" type="button" aria-label="Close">
-            <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-              <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-            </svg>
-          </button>
-        </div>
+        <div class="modal-header"><h3 id="historyModalTitle">Interviews</h3><button id="closeHistoryBtn" class="btn btn-ghost btn-icon" type="button" aria-label="Close"><svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg></button></div>
         <div id="historyList" class="history-list"></div>
       </div>
     </div>
-
-    <!-- Candidate Profile, Local PII Redaction, Target Job Listing & Question Banks -->
     <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
       <div class="modal-card modal-card-xl">
         <div class="modal-header profile-header">
           <div class="profile-modal-head-left">
             <h3 id="profileModalTitle">Candidate Profile</h3>
-            <button id="closeProfileBtn" class="btn btn-ghost btn-icon" type="button" aria-label="Close profile">
-              <svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
-              </svg>
-            </button>
+            <button id="closeProfileBtn" class="btn btn-ghost btn-icon" type="button" aria-label="Close profile"><svg class="icon-sm" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg></button>
           </div>
           <div class="tabs profile-tabs" role="tablist" aria-label="Profile sections">
             <button type="button" class="tab active" role="tab" aria-selected="true" data-profile-tab="resume">Resume &amp; Privacy</button>
@@ -1160,15 +775,10 @@
             <button type="button" class="tab" role="tab" aria-selected="false" data-profile-tab="banks">Question Banks</button>
           </div>
         </div>
-
         <div class="modal-body profile-modal-body">
-          <!-- Tab 1: Resume & Rampart Local PII Redaction -->
           <section id="profileTabResume" class="profile-tab-panel">
             <div class="rampart-banner">
-              <svg class="rampart-banner-glyph" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="M10 2.5l6 2.2v4.6c0 3.6-2.4 6.6-6 8.2-3.6-1.6-6-4.6-6-8.2V4.7z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
-                <path d="M7.4 10.1l1.9 1.9 3.4-3.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
-              </svg>
+              <svg class="rampart-banner-glyph" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5l6 2.2v4.6c0 3.6-2.4 6.6-6 8.2-3.6-1.6-6-4.6-6-8.2V4.7z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" /><path d="M7.4 10.1l1.9 1.9 3.4-3.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
               <div class="rampart-banner-info">
                 <div class="rampart-banner-title">
                   <span>Your resume stays on this Mac</span>
@@ -1178,9 +788,7 @@
               </div>
               <button id="installRampartQuickBtn" class="btn btn-outline btn-sm hidden" type="button" title="Resume Privacy Scrubber — finds names and employers on this Mac">Add scrubber · 15 MB</button>
             </div>
-
             <input id="resumeFileInput" type="file" accept=".pdf,.docx,.txt,.md,.rtf" class="hidden" />
-
             <div id="resumeEmptyState" class="resume-dropzone" tabindex="0">
               <div id="resumeDropzone" class="resume-dropzone-inner">
                 <div class="quiet-title">Upload your resume</div>
@@ -1191,14 +799,12 @@
                 </div>
               </div>
             </div>
-
             <div id="resumePasteWrap" class="resume-paste-wrap hidden">
               <textarea id="resumePasteTextarea" class="profile-textarea" rows="6" placeholder="Paste your resume text here…"></textarea>
               <div class="profile-inline-actions">
                 <button id="resumeSubmitPasteBtn" class="btn btn-primary btn-sm" type="button">Scrub &amp; Save</button>
               </div>
             </div>
-
             <div id="resumeLoadedState" class="hidden">
               <div class="resume-header-bar">
                 <div>
@@ -1210,28 +816,19 @@
                   <button id="resumeDeleteBtn" class="btn btn-ghost btn-sm is-danger-text" type="button">Remove</button>
                 </div>
               </div>
-
               <div class="redaction-controls">
-                <label class="check-line">
-                  <input id="prefKeepLocation" class="switch" type="checkbox" role="switch" checked />
-                  <span>Keep city &amp; state</span>
-                </label>
-                <label class="check-line">
-                  <input id="prefHideOrgs" class="switch" type="checkbox" role="switch" />
-                  <span>Hide employers &amp; schools</span>
-                </label>
+                <label class="check-line"><input id="prefKeepLocation" class="switch" type="checkbox" role="switch" checked /><span>Keep city &amp; state</span></label>
+                <label class="check-line"><input id="prefHideOrgs" class="switch" type="checkbox" role="switch" /><span>Hide employers &amp; schools</span></label>
                 <div class="redaction-custom-wrap">
                   <input id="prefCustomTerms" class="field-input field-input-sm" type="text" placeholder="Also hide these words (comma-separated)" />
                   <button id="prefApplyCustomBtn" class="btn btn-outline btn-sm" type="button">Apply</button>
                 </div>
               </div>
-
               <div class="redaction-section-label">
                 <span>Personal details found</span>
                 <span class="redaction-section-hint">Click one to switch between Hidden and Visible</span>
               </div>
               <div id="resumePiiChips" class="pii-chips-wrap"></div>
-
               <div class="redaction-section-label">
                 <span>What leaves your Mac</span>
                 <span class="redaction-section-hint">Exactly what the AI reads — hidden details become neutral placeholders</span>
@@ -1239,8 +836,6 @@
               <pre id="resumeRedactedPreview" class="redacted-preview"></pre>
             </div>
           </section>
-
-          <!-- Tab 2: Target Job Listing -->
           <section id="profileTabJd" class="profile-tab-panel hidden">
             <div class="jd-import-box">
               <div class="jd-import-row">
@@ -1259,7 +854,6 @@
                 <button id="jdTogglePasteBtn" class="link-quiet" type="button">Paste text instead (for LinkedIn / auth-walled jobs)</button>
               </div>
               <div id="jdImportStatus" class="test-result hidden" role="status" aria-live="polite"></div>
-
               <div id="jdPasteWrap" class="jd-paste-wrap hidden">
                 <div class="jd-paste-meta">
                   <input id="jdPasteTitleInput" class="field-input" type="text" placeholder="Role title (e.g. Operations Manager)" />
@@ -1268,11 +862,8 @@
                 <textarea id="jdPasteTextarea" class="profile-textarea" rows="5" placeholder="Paste the job listing text here…"></textarea>
               </div>
             </div>
-
             <div id="jdListContainer" class="jd-list"></div>
           </section>
-
-          <!-- Tab 3: Curated Question Banks -->
           <section id="profileTabBanks" class="profile-tab-panel hidden">
             <div class="banks-filter-bar">
               <select id="bankCategorySelect" class="field-select field-select-sm" aria-label="Category">
@@ -1290,16 +881,12 @@
                 <option value="Lead">Lead</option>
                 <option value="Manager">Manager</option>
               </select>
-              <label class="check-line">
-                <input id="bankMatchJdCheckbox" class="switch" type="checkbox" role="switch" checked />
-                <span>Rank for my job listing</span>
-              </label>
+              <label class="check-line"><input id="bankMatchJdCheckbox" class="switch" type="checkbox" role="switch" checked /><span>Rank for my job listing</span></label>
             </div>
             <div id="banksCountLabel" class="banks-count-label"></div>
             <div id="banksListContainer" class="banks-list"></div>
           </section>
         </div>
-
         <div class="modal-footer">
           <span id="profileFooterHint" class="modal-kbd-hints profile-footer-hint">Saved privately on this Mac</span>
           <div class="modal-footer-btns">
@@ -1308,7 +895,6 @@
         </div>
       </div>
     </div>
-
     <script type="module" src="/static/app.js?v=mockery5"></script>
   </body>
 </html>
