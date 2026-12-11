@@ -57,9 +57,14 @@ def _pad_pcm(pcm: np.ndarray, pad: int, *, right: bool = False) -> np.ndarray:
 
 def parakeet_snapshot_is_complete(snapshot_dir: Path) -> bool:
     try:
+        if not snapshot_dir.is_dir():
+            return False
         for name in ("config.json", "model.safetensors"):
-            with (p := snapshot_dir / name).open("rb") as fh:
-                if not (snapshot_dir.is_dir() and p.is_file() and p.stat().st_size > 0 and fh.read(1)):
+            p = snapshot_dir / name
+            if not (p.is_file() and p.stat().st_size > 0):
+                return False
+            with p.open("rb") as fh:
+                if not fh.read(1):
                     return False
         return True
     except OSError:

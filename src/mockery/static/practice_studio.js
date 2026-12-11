@@ -77,7 +77,8 @@ const stopTracks = (stream) => stream?.getTracks?.().forEach((t) => quietly(() =
 
 async function apiJson(url, opts) {
   const res = await fetch(url, opts);
-  return { res, data: await res.json().catch(() => ({})) };
+  const data = res.ok ? await res.json() : await res.json().catch(() => ({}));
+  return { res, data };
 }
 const postJson = (url, body, extra = {}) =>
   apiJson(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), ...extra });
@@ -1342,7 +1343,7 @@ export function createPracticeStudioController({
     try {
       await run({ isAlive, startAbort: () => (opCtrl = beginOpAbort()) });
     } catch (err) {
-      if (isAlive()) await onError?.(err);
+      if (isAlive()) await onError?.(err, { isAlive });
     } finally {
       if (opCtrl && local.opAbortController === opCtrl) local.opAbortController = null;
       if (onFinally) onFinally({ isAlive }); else clearPendingOpUI();
@@ -1386,14 +1387,16 @@ export function createPracticeStudioController({
         if (data.interviewer_turn?.text && local.voiceEnabled) speakText(data.interviewer_turn.text, { thenListen: true });
         if (data.interviewer_turn?.fallback_reason) showToast(`Built-in reply: ${data.interviewer_turn.fallback_reason}`, 6000);
       },
-      async onError(err) {
+      async onError(err, { isAlive }) {
         let committed = false;
         if (err?.name === "AbortError" && local.session?.id) {
           try {
             const { res, data } = await apiJson(`/api/practice/sessions/${encodeURIComponent(local.session.id)}`);
+            if (!isAlive()) return;
             if (res.ok && data?.session?.turns?.length > prevTurnCount) { local.session = data.session; committed = true; }
           } catch { /* restore draft */ }
         }
+        if (!isAlive()) return;
         const inputEl = el("practiceAnswerInput");
         if (!committed && clearedDraft && submittedText && inputEl && !inputEl.value.trim()) inputEl.value = submittedText;
         showToast(committed ? "Your answer had already been submitted — synced with latest reply." : err?.name === "AbortError" ? "Cancelled — your answer is still in the box." : `${err.message || err} — your answer was kept in the box.`, 3600);

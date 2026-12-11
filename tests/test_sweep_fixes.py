@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import threading
 import time
 import unicodedata
@@ -141,28 +142,33 @@ def test_phonon_stream_startup_cancel_releases_lock(tmp_path: Path) -> None:
 
 
 def test_phonon_stream_close_before_first_read_stops_producer_and_disconnect_final_check(tmp_path: Path) -> None:
+    from mockery.diarizer import OnlineTwoSpeakerDiarizer
     from mockery.routers.practice import _await_with_disconnect, _ClientDisconnectedError
 
-    tts, yielded_count = LocalTTSEngine(tmp_path / "models"), 0
-    class _SlowPhonon:
+    tts, yielded_count, finished = LocalTTSEngine(tmp_path / "models"), 0, threading.Event()
+    class _GatedPhonon:
         sample_rate = 24000
         def stream(self, text: str, voice: str = "default"):
             nonlocal yielded_count
-            for _ in range(50):
-                yielded_count += 1
-                yield np.zeros(1200, dtype=np.float32)
-                time.sleep(0.02)
-    tts._phonon = _SlowPhonon()
+            try:
+                for _ in range(30):
+                    yielded_count += 1
+                    yield np.zeros(1200, dtype=np.float32)
+            finally:
+                finished.set()
+    tts._phonon = _GatedPhonon()
     tts.is_phonon_installed = tts.is_phonon_available = lambda: True  # type: ignore[method-assign]
 
     async def _run() -> None:
         opened = await tts._try_phonon_stream("Cancel before first read.", voice="default")
         assert opened is not None
         _, stream = opened
+        await asyncio.sleep(0.08)
+        assert not finished.is_set() and 7 <= yielded_count <= 9
         await stream.aclose()
         assert tts._phonon_lock.acquire(timeout=1.5)
         tts._phonon_lock.release()
-        assert yielded_count < 25
+        assert finished.is_set() and yielded_count < 12
 
         calls = 0
         class _Req:
@@ -177,6 +183,27 @@ def test_phonon_stream_close_before_first_read_stops_producer_and_disconnect_fin
             await _await_with_disconnect(_Req(), _fast())  # type: ignore[arg-type]
 
     asyncio.run(_run())
+
+    class _StubEmbedder:
+        is_ready = True
+        def embed_one(self, audio: np.ndarray) -> np.ndarray:
+            v = np.zeros(8, dtype=np.float32)
+            v[0] = 1.0
+            return v
+    diar = OnlineTwoSpeakerDiarizer(_StubEmbedder())  # type: ignore[arg-type]
+    short = np.full(8000, 0.2, dtype=np.float32)
+    segs1 = diar.diarize_segment(short, 0, 500, default_speaker="interviewer")
+    assert len(segs1) == 1
+    diar.bind_utterance("utt_short", segs1[0])
+    diar.record_manual_correction("utt_short", "candidate")
+    segs2 = diar.diarize_segment(short, 600, 1100, default_speaker="interviewer")
+    assert len(segs2) == 1 and segs2[0].speaker == "candidate"
+
+    fifo_dir = tmp_path / "fifo_snap"
+    fifo_dir.mkdir()
+    os.mkfifo(fifo_dir / "config.json")
+    (fifo_dir / "model.safetensors").write_bytes(b"weights")
+    assert parakeet_snapshot_is_complete(fifo_dir) is False
 
 
 def test_profile_resume_upload_clears_unredacted_values_and_blocks_stale_prefs(tmp_path: Path) -> None:

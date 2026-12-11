@@ -313,7 +313,7 @@ class OnlineTwoSpeakerDiarizer:
                 else self.embedder.embed_batch([arr[st : st + win_n] for st in starts])
             )
         with self._lock:
-            if not self._voiced_samples and not any(self._centroids.values()):
+            if not self._voiced_samples and all(v is None for v in self._centroids.values()):
                 self._first_speaker = default_speaker
             items: list[tuple[SpeakerRole, np.ndarray, int, int, float, np.ndarray, float, float]] = []
             if is_short:
