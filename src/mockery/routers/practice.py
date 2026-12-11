@@ -114,9 +114,12 @@ async def _await_with_disconnect(request: Request, coro: Any) -> Any:
             await _cancel_task(work_task)
             raise _ClientDisconnectedError()
         result = await work_task
-        with suppress(Exception):
-            if await request.is_disconnected():
-                raise _ClientDisconnectedError()
+        try:
+            disconnected = await request.is_disconnected()
+        except Exception:
+            disconnected = False
+        if disconnected:
+            raise _ClientDisconnectedError()
         return result
     finally:
         await _cancel_task(watch_task)

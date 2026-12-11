@@ -140,6 +140,45 @@ def test_phonon_stream_startup_cancel_releases_lock(tmp_path: Path) -> None:
     tts._phonon_lock.release()
 
 
+def test_phonon_stream_close_before_first_read_stops_producer_and_disconnect_final_check(tmp_path: Path) -> None:
+    from mockery.routers.practice import _await_with_disconnect, _ClientDisconnectedError
+
+    tts, yielded_count = LocalTTSEngine(tmp_path / "models"), 0
+    class _SlowPhonon:
+        sample_rate = 24000
+        def stream(self, text: str, voice: str = "default"):
+            nonlocal yielded_count
+            for _ in range(50):
+                yielded_count += 1
+                yield np.zeros(1200, dtype=np.float32)
+                time.sleep(0.02)
+    tts._phonon = _SlowPhonon()
+    tts.is_phonon_installed = tts.is_phonon_available = lambda: True  # type: ignore[method-assign]
+
+    async def _run() -> None:
+        opened = await tts._try_phonon_stream("Cancel before first read.", voice="default")
+        assert opened is not None
+        _, stream = opened
+        await stream.aclose()
+        assert tts._phonon_lock.acquire(timeout=1.5)
+        tts._phonon_lock.release()
+        assert yielded_count < 25
+
+        calls = 0
+        class _Req:
+            async def is_disconnected(self) -> bool:
+                nonlocal calls
+                calls += 1
+                return calls >= 2
+        async def _fast() -> str:
+            await asyncio.sleep(0.01)
+            return "done"
+        with pytest.raises(_ClientDisconnectedError):
+            await _await_with_disconnect(_Req(), _fast())  # type: ignore[arg-type]
+
+    asyncio.run(_run())
+
+
 def test_profile_resume_upload_clears_unredacted_values_and_blocks_stale_prefs(tmp_path: Path) -> None:
     redactor = RampartRedactor()
     store = CandidateProfileStore(tmp_path / "profiles", redactor)

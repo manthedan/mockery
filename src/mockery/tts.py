@@ -14,7 +14,6 @@ import sys
 import tempfile
 import threading
 import wave
-import weakref
 from collections import OrderedDict
 from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
@@ -438,22 +437,34 @@ class LocalTTSEngine:
         key, pv, _, cached = prep
         if cached is not None:
             return cached[1], _single_chunk_iter(cached[0])
-        loop, queue, stop = asyncio.get_running_loop(), asyncio.Queue(), threading.Event()
+        loop, queue, stop = asyncio.get_running_loop(), asyncio.Queue(maxsize=6), threading.Event()
         sr = int(getattr(self._phonon, "sample_rate", 24000))
-        def _push(item: tuple[str, Any]) -> None:
-            with contextlib.suppress(RuntimeError):
-                loop.call_soon_threadsafe(queue.put_nowait, item)
+
+        def _put_sync(item: tuple[str, Any]) -> bool:
+            if stop.is_set():
+                return False
+            fut = asyncio.run_coroutine_threadsafe(queue.put(item), loop)
+            while not stop.is_set():
+                try:
+                    fut.result(timeout=0.05)
+                    return True
+                except TimeoutError:
+                    continue
+                except Exception:
+                    return False
+            fut.cancel()
+            return False
+
         def _producer() -> None:
             try:
                 with self._phonon_lock:
                     for pcm in self._iter_phonon_pcm(speech, pv, stream=True, stop=stop):
-                        if stop.is_set():
+                        if stop.is_set() or not _put_sync(("chunk", pcm)):
                             return
-                        _push(("chunk", pcm))
-                if not stop.is_set():
-                    _push(("done", None))
+                _put_sync(("done", None))
             except Exception as exc:
-                _push(("error", exc))
+                _put_sync(("error", exc))
+
         threading.Thread(target=_producer, name="phonon-tts-stream", daemon=True).start()
         try:
             kind, payload = await queue.get()
@@ -466,22 +477,49 @@ class LocalTTSEngine:
                 msg = "Phonon-31M stream failed on first chunk; falling back: %s"
                 await asyncio.to_thread(self._fail_engine, "phonon", payload, msg)
             return None
-        async def _gen() -> AsyncIterator[bytes]:
-            collected = [payload]
-            try:
-                yield payload
-                while (msg := await queue.get())[0] == "chunk":
-                    collected.append(msg[1])
-                    yield msg[1]
-                if msg[0] == "done":
-                    self._cache_put(key, b"".join(collected), sr)
+
+        engine_ref = self
+
+        class _ManagedPhononStream:
+            def __init__(self) -> None:
+                self._closed, self._first, self._collected = False, payload, [payload]
+
+            def close(self) -> None:
+                if not self._closed:
+                    self._closed = True
+                    stop.set()
+
+            async def aclose(self) -> None:
+                self.close()
+
+            def __aiter__(self) -> AsyncIterator[bytes]:
+                return self
+
+            async def __anext__(self) -> bytes:
+                if self._closed:
+                    raise StopAsyncIteration
+                if self._first is not None:
+                    chunk, self._first = self._first, None
+                    return chunk
+                try:
+                    k, val = await queue.get()
+                except BaseException:
+                    self.close()
+                    raise
+                if k == "chunk":
+                    self._collected.append(val)
+                    return val
+                self.close()
+                if k == "done":
+                    engine_ref._cache_put(key, b"".join(self._collected), sr)
                 else:
-                    logger.warning("Phonon-31M stream errored mid-utterance: %s", msg[1])
-            finally:
-                stop.set()
-        gen = _gen()
-        weakref.finalize(gen, stop.set)
-        return sr, gen
+                    logger.warning("Phonon-31M stream errored mid-utterance: %s", val)
+                raise StopAsyncIteration
+
+            def __del__(self) -> None:
+                self.close()
+
+        return sr, _ManagedPhononStream()
 
     async def open_pcm_stream(
         self, text: str, *, voice: str | None = None, rate: float = 1.0, engine: str | None = None
