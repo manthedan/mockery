@@ -404,7 +404,10 @@ def test_failed_vad_closes_gate_and_stops_packet_spam(tmp_path: Path, monkeypatc
     assert calls == 1
 
 
-@pytest.mark.parametrize("payload", [{"type": "new_session", "config": {}}, {"type": "cancel_capture"}, {"type": "flush_and_end"}])
+@pytest.mark.parametrize("payload", [
+    {"type": "new_session", "config": {}}, {"type": "cancel_capture"}, {"type": "flush_and_end"},
+    {"type": "start_capture", "ack": True}, {"type": "configure_session", "config": {"save_raw_audio": True}},
+])
 def test_non_owner_tab_cannot_hijack_cancel_or_flush_active_capture(tmp_path: Path, payload: dict[str, Any]) -> None:
     app = create_app(project_root=tmp_path, preload_asr=False)
     rt = app.state.runtime
@@ -488,3 +491,16 @@ def test_completed_debrief_rejects_new_final_answer_with_409(tmp_path: Path) -> 
     client = TestClient(app)
     assert client.post(f"/api/practice/{sess.id}/debrief", json={}).status_code == 200
     assert client.post(f"/api/practice/{sess.id}/debrief", json={"final_answer": "Unsaved answer from another tab", "expected_question_id": "q_1"}).status_code == 409
+
+
+def test_workspace_stale_tabs_and_lost_acknowledgement(tmp_path: Path) -> None:
+    app, rt, session = _seed_practice(tmp_path)
+    client = TestClient(app)
+    base = f"/api/practice/{session.id}"
+    payload = {"workspace_context": {"code": "print(2)"}, "expected_workspace_revision": 0}
+    for _ in range(2):
+        assert client.post(f"{base}/workspace", json=payload).json()["workspace_revision"] == 1
+    for route in ("workspace", "hint", "turn", "debrief"):
+        stale = {**payload, "workspace_context": {"code": "print(1)"}, "text": "Synthetic turn", "final_answer": "Synthetic answer"}
+        assert client.post(f"{base}/{route}", json=stale).status_code == 409
+    assert rt.practice_store.get(session.id).workspace_context == payload["workspace_context"]

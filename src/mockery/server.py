@@ -496,7 +496,7 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
             "tts": runtime.tts.status_dict(), "diarizer": runtime.diarizer.status_dict(),
             "llm": runtime.llm_config.public_dict(), "addons": runtime.addons.status_dict(),
             "profile_summary": {
-                "has_resume": bool(res and res.raw_text.strip()),
+                "has_resume": bool(res and res.raw_text.strip()), "resume_version": runtime.profiles.preview_version(),
                 "resume_filename": res.filename if res else "", "resume_redacted_count": res.redacted_count if res else 0,
                 "resume_engine": res.engine if res else "rules_only",
                 "active_jd": {"id": jd.id, "title": jd.title, "company": jd.company, "target_level": jd.target_level} if jd else None,
@@ -861,21 +861,8 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
                 if message.get("type") == "websocket.disconnect":
                     break
                 if message.get("bytes") is not None:
-                    if capture_gate["closed"] or runtime.is_other_capture_owner(send_json):
+                    if capture_gate["closed"] or runtime.capturing_sender is not send_json:
                         continue
-                    if not runtime.is_capturing or runtime.capturing_sender is not send_json:
-                        async with runtime.capture_lifecycle_lock():
-                            if runtime.is_other_capture_owner(send_json):
-                                continue
-                            runtime.begin_capture(owner=send_json)
-                            if not runtime.vad_runtime.is_ready:
-                                try:
-                                    await asyncio.to_thread(runtime.vad_runtime.ensure_loaded)
-                                except Exception as vad_exc:
-                                    capture_gate["closed"] = True
-                                    runtime.pause_or_end_capture(mark_ended=False)
-                                    await send_json({"type": "capture_error", "message": f"Speech detector (Silero VAD) unavailable: {vad_exc}"})
-                                    continue
                     raw_bytes = message["bytes"]
                     if (arch := runtime.ensure_archive()) is not None:
                         arch.append_frame(raw_bytes)
@@ -1027,17 +1014,30 @@ async def _handle_ws_command(
         return await broadcast_session()
 
     if action == "configure_session":
-        cfg = SessionConfig.model_validate({**sess.config.model_dump(), **(cmd.get("config") or {})})
-        sess.config, runtime.audio_router.mode = cfg, cfg.mode
-        runtime.grouper.sync_card_kinds(sess)
-        if not cfg.save_raw_audio:
-            runtime.close_archive()
-        if sess.utterances:
-            runtime.store.save(sess)
+        async with runtime.capture_lifecycle_lock():
+            _require_capture_owner(runtime, send_json, action, "Change recording settings in the tab that started capture.")
+            sess = runtime.active_session
+            cfg = SessionConfig.model_validate({**sess.config.model_dump(), **(cmd.get("config") or {})})
+            if runtime.is_capturing and cfg.mode != sess.config.mode:
+                phase, allowed, _ = runtime.current_phase_and_actions()
+                raise InvalidStateTransitionError(
+                    machine="session_phase", current_state=phase, event=action, allowed_events=allowed,
+                    remediation="Stop recording before switching capture modes.",
+                )
+            sess.config, runtime.audio_router.mode = cfg, cfg.mode
+            runtime.grouper.sync_card_kinds(sess)
+            if not cfg.save_raw_audio:
+                runtime.close_archive()
+            if sess.utterances:
+                runtime.store.save(sess)
         return await broadcast_session()
 
     if action == "start_capture":
         async with runtime.capture_lifecycle_lock():
+            if capture_gate is not None and runtime.capturing_sender is not send_json:
+                capture_gate["closed"] = True
+            _require_capture_owner(runtime, send_json, action, "Recording is already active in another tab.")
+            _require_allowed_event(runtime, action)
             if not runtime.vad_runtime.is_ready:
                 try:
                     await asyncio.to_thread(runtime.vad_runtime.ensure_loaded)
@@ -1045,12 +1045,19 @@ async def _handle_ws_command(
                     if capture_gate is not None:
                         capture_gate["closed"] = True
                     return await send_json({"type": "capture_error", "message": f"Speech detector (Silero VAD) could not load: {exc}"})
+            if "config" in cmd:
+                sess = runtime.active_session
+                cfg = SessionConfig.model_validate({**sess.config.model_dump(), **cmd["config"]})
+                sess.config, runtime.audio_router.mode = cfg, cfg.mode
+                runtime.grouper.sync_card_kinds(sess)
             runtime.begin_capture(enforce_transition=True, owner=send_json)
             if open_triage_window:
                 open_triage_window()
             runtime.llm.prewarm_fast_model()
             if capture_gate is not None:
                 capture_gate["closed"] = False
+        if cmd.get("ack"):
+            await send_json({"type": "capture_accepted"})
         return await broadcast_session()
 
     if action in ("cancel_capture", "flush_and_end"):

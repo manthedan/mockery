@@ -145,7 +145,7 @@ def test_milestone1_rest_api_endpoints(tmp_path: Path) -> None:
         docx = _make_docx(["Jordan Rivera", "Austin, TX | jordan.rivera@example.org | (415) 555-0192", "Senior Software Engineer | Acme Cloud Systems (2020 - Present)"])
         res_r = _ok(client.post("/api/profile/resume/file", files={"file": ("jordan_resume.docx", docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")}))["resume"]
         assert res_r["filename"] == "jordan_resume.docx" and "raw_text" not in res_r and "jordan.rivera@example.org" not in res_r["redacted_text"]
-        red_text = _ok(client.post("/api/profile/resume/redact", json={"keep_location": True, "hide_employers_and_schools": True, "custom_terms": ["Senior"], "unredacted_values": [], "use_rampart": False}))["resume"]["redacted_text"]
+        red_text = _ok(client.post("/api/profile/resume/redact", params={k: res_r[k] for k in ("doc_id", "revision")}, json={"keep_location": True, "hide_employers_and_schools": True, "custom_terms": ["Senior"], "unredacted_values": [], "use_rampart": False}))["resume"]["redacted_text"]
         assert "Acme Cloud Systems" not in red_text and "[CUSTOM_1]" in red_text
 
         assert client.post("/api/profile/jd", json={"url": "http://127.0.0.1/admin"}).status_code == 400
@@ -157,7 +157,7 @@ def test_milestone1_rest_api_endpoints(tmp_path: Path) -> None:
         assert _ok(client.post("/api/addons/modules", json={"modules": {"coding_studio": False}}))["modules_map"]["coding_studio"] is False
         assert AddonManager(tmp_path, RampartRedactor()).status_dict()["modules_map"]["coding_studio"] is False
         _ok(client.delete(f"/api/profile/jd/{jd_id}"))
-        _ok(client.delete("/api/profile/resume"))
+        _ok(client.delete("/api/profile/resume", params=client.get("/api/status").json()["profile_summary"]["resume_version"]))
         final = _ok(client.get("/api/profile"))
         assert final["resume"] is None and final["job_listings"] == []
 

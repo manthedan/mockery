@@ -140,7 +140,7 @@ function downsampleToInt16(floatChunks, inputRate, targetRate = 16000) {
 
 export function createPracticeStudioController({
   state, el, escapeHtml, showToast, onPracticeActiveChange,
-  clientMachines = null, packOps = null, onInstallPack = null, onHomeModeChange = null,
+  clientMachines = null, packOps = null, onInstallPack = null, reviewResume = null, onHomeModeChange = null,
 }) {
   const storedFw = readStore(FRAMEWORK_STORAGE_KEY, "carl");
   const local = {
@@ -214,6 +214,7 @@ export function createPracticeStudioController({
 
   function resetWorkspaceSaveState() {
     clearTimer("workspaceSyncTimer"); clearTimer("saveStatusTimer"); clearExitForceArm();
+    workspaceWrites = Promise.resolve();
     local.workspaceDirty = false; local.workspaceSaveSeq = local.workspaceAckSeq = local.savePendingSince = 0;
     workspaceSaveMachine.reset("saved", { event: "session_reset" });
     renderWorkspaceSaveStatus();
@@ -959,6 +960,25 @@ export function createPracticeStudioController({
     return flushPromise;
   }
 
+  let workspaceWrites = Promise.resolve();
+  function queueWorkspaceWrite(path, body, opts, seq = null) {
+    const sid = local.session.id, gen = local.sessionGen;
+    const write = workspaceWrites.then(async () => {
+      if (gen !== local.sessionGen || local.session?.id !== sid) throw new Error("Practice session changed.");
+      if (seq !== null && seq < local.workspaceSaveSeq && !opts.keepalive) return null;
+      const result = await postJson(`/api/practice/${encodeURIComponent(sid)}/${path}`, {
+        ...body, expected_workspace_revision: local.session.workspace_revision ?? 0,
+      }, opts);
+      if (result.res.ok && gen === local.sessionGen && local.session?.id === sid) {
+        const revision = result.data.session?.workspace_revision ?? result.data.workspace_revision;
+        if (revision != null) local.session.workspace_revision = revision;
+      }
+      return result;
+    });
+    workspaceWrites = write.catch(() => {});
+    return write;
+  }
+
   async function pushWorkspaceSnapshot(contextOverride = null, { keepalive = false } = {}) {
     if (!canPersistWorkspace()) return false;
     clearTimer("workspaceSyncTimer");
@@ -969,7 +989,10 @@ export function createPracticeStudioController({
     workspaceSaveMachine.transition("saving", { event: "workspace_save_start" });
     mirrorWorkspaceContext(ctx);
     try {
-      const { res, data } = await postJson(`/api/practice/${encodeURIComponent(sid)}/workspace`, { workspace_context: ctx }, { keepalive });
+      const result = await queueWorkspaceWrite("workspace", { workspace_context: ctx }, { keepalive }, saveSeq);
+      if (!result) return false;
+      const { res, data } = result;
+      if (res.status === 409 && myGen === local.sessionGen) showToast(formatApiDetail(data.detail, "Workspace conflict."), 7000);
       if (!res.ok) {
         if (myGen === local.sessionGen && saveSeq === local.workspaceSaveSeq) workspaceSaveMachine.transition("error", { event: "workspace_save_http_error" });
         return false;
@@ -1287,6 +1310,7 @@ export function createPracticeStudioController({
             : `Selecting prompts and warming up your AI interviewer…${suffix}`;
         });
         const { res, data } = await postJson("/api/practice/start", {
+          resume_doc_id: state.profileSummary?.resume_version?.doc_id, resume_revision: state.profileSummary?.resume_version?.revision,
           role_title: roleTitle, interview_type: fmt, question_source: local.questionSource,
           answer_framework: fmt === "behavioral" ? local.answerFramework : "carl",
           target_level: local.targetLevel, coach_style: "supportive",
@@ -1294,6 +1318,7 @@ export function createPracticeStudioController({
           voice_enabled: local.voiceEnabled, question_count: fmt === "system_design" || fmt === "coding" ? 1 : 4,
           selected_question_id: isCustom ? null : picked || null, custom_question: customQuestion,
         });
+        if (res.status === 409) await reviewResume?.();
         if (!res.ok) throw new Error(formatApiDetail(data.detail, "Could not start practice session"));
         return {
           session: data.session,
@@ -1326,7 +1351,7 @@ export function createPracticeStudioController({
   });
 
   async function postPractice(path, body, fallbackErr, signal = null) {
-    const { res, data } = await postJson(`/api/practice/${encodeURIComponent(local.session.id)}/${path}`, body, signal ? { signal } : {});
+    const { res, data } = await queueWorkspaceWrite(path, body, signal ? { signal } : {});
     if (!res.ok) throw new Error(formatApiDetail(data.detail, fallbackErr));
     return data;
   }

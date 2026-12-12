@@ -158,7 +158,7 @@ export function createProfileAddonsController(opts) {
     if (!profile) return null;
     const jd = getActiveJd(profile), r = profile.resume;
     return {
-      has_resume: Boolean(r?.char_count > 0),
+      has_resume: Boolean(r?.char_count > 0), resume_version: { doc_id: r?.doc_id, revision: r?.revision },
       resume_filename: r?.filename || "",
       resume_redacted_count: r?.redacted_count || 0,
       resume_engine: r?.engine || "rules_only",
@@ -374,7 +374,8 @@ export function createProfileAddonsController(opts) {
       onSuccess: (data) => { if (input) input.value = ""; onResumeScrubbed(data); },
     });
   }
-  const deleteResume = () => runResumeMutation("resume_delete", "/api/profile/resume", { method: "DELETE" }, {
+  const previewQuery = (r) => new URLSearchParams({ doc_id: r?.doc_id || "", revision: r?.revision ?? -1 });
+  const deleteResume = () => runResumeMutation("resume_delete", `/api/profile/resume?${previewQuery(local.profile?.resume)}`, { method: "DELETE" }, {
     fallbackErr: () => "Could not remove resume.", errPrefix: "Could not remove resume",
     onSuccess: () => showToast("Resume removed from this Mac.", 2200),
   });
@@ -384,10 +385,11 @@ export function createProfileAddonsController(opts) {
     try {
       await redactionCoord.drain(async (op, isCurrent, isQueueEmpty) => {
         if (!local.profile?.resume || !isCurrent()) return;
+        const query = previewQuery(op.preview);
         const result = op.type === "prefs"
-          ? await postJson("/api/profile/resume/redact", { ...op.payload, unredacted_values: local.profile.resume.prefs?.unredacted_values || [] })
+          ? await postJson(`/api/profile/resume/redact?${query}`, op.payload)
           : op.type === "toggle"
-            ? await apiJson(`/api/profile/resume/toggle/${encodeURIComponent(op.spanId)}${(op.docId ?? local.profile.resume.doc_id) ? `?doc_id=${encodeURIComponent(op.docId ?? local.profile.resume.doc_id)}` : ""}`, { method: "POST" })
+            ? await apiJson(`/api/profile/resume/toggle/${encodeURIComponent(op.spanId)}?${query}`, { method: "POST" })
             : null;
         if (!result || !isCurrent()) return;
         const { res, data } = result;
@@ -396,19 +398,23 @@ export function createProfileAddonsController(opts) {
           if (res.status === 409) { redactionCoord.invalidate(); await refreshProfile(); }
           return;
         }
+        op.preview.revision = data.resume.revision;
         local.profile = data;
         if (isQueueEmpty()) setProfile(data);
       });
     } catch (err) {
+      redactionCoord.invalidate(); await refreshProfile();
       toastNetErr("Redaction update failed", err);
     } finally {
       if (!redactionCoord.busy) clientMachines?.endOp("resume_redaction");
     }
   }
 
+  let queuePreview;
   function enqueueRedaction(op) {
     if (!local.profile?.resume || local.busyResumeMutation) return;
-    redactionCoord.enqueue(op);
+    if (!redactionCoord.busy) queuePreview = { doc_id: local.profile.resume.doc_id, revision: local.profile.resume.revision };
+    redactionCoord.enqueue({ ...op, preview: queuePreview });
     return drainRedactionQueue();
   }
   const saveRedactionPrefs = () => enqueueRedaction({
@@ -417,12 +423,11 @@ export function createProfileAddonsController(opts) {
       keep_location: Boolean(el("prefKeepLocation")?.checked),
       hide_employers_and_schools: Boolean(el("prefHideOrgs")?.checked),
       custom_terms: (el("prefCustomTerms")?.value || "").split(",").map((s) => s.trim()).filter((s) => s.length >= 2),
-      unredacted_values: local.profile?.resume?.prefs?.unredacted_values || [],
       use_rampart: true,
     },
   });
   const toggleSpanRedaction = (spanId) =>
-    spanId ? enqueueRedaction({ type: "toggle", spanId, docId: local.profile?.resume?.doc_id || "" }) : undefined;
+    spanId ? enqueueRedaction({ type: "toggle", spanId }) : undefined;
 
   /* ---------------- Tab 2: Target Job Listings ---------------- */
 

@@ -201,11 +201,11 @@ def test_system_design_turn_budget_deep_dives_protocol_and_notes_deltas(tmp_path
     assert sess_obj is not None
     sess_obj.questions[0].follow_up_count = 5
     rt.practice_store.save(sess_obj)
-    turn_mid = client.post(f"/api/practice/{sid}/turn", json={"text": "I'll shard the stream buffer by conversation_id to avoid cross-node fan-out.", "expected_question_id": q0["id"], "workspace_context": {"design_notes": ""}})
+    turn_mid = client.post(f"/api/practice/{sid}/turn", json={"expected_workspace_revision": 1, "text": "I'll shard the stream buffer by conversation_id to avoid cross-node fan-out.", "expected_question_id": q0["id"], "workspace_context": {"design_notes": ""}})
     assert turn_mid.status_code == 200 and turn_mid.json()["reply"]["should_advance"] is False and turn_mid.json()["session"]["phase"] == "active"
     assert "LIVE SYSTEM DESIGN NOTES (API / SCHEMA / MATH):\n(cleared)" in seen["messages"][-1][-1]["content"]
 
-    assert client.post(f"/api/practice/{sid}/hint", json={"workspace_context": {"design_notes": "Buffer TTL = 5 min per stream"}}).status_code == 200
+    assert client.post(f"/api/practice/{sid}/hint", json={"expected_workspace_revision": 2, "workspace_context": {"design_notes": "Buffer TTL = 5 min per stream"}}).status_code == 200
     assert seen["hint"] and "Buffer TTL = 5 min per stream" in seen["hint"][-1]
     assert client.post(f"/api/practice/{sid}/debrief", json={}).status_code == 200
     assert seen["debrief"] and "FINAL DESIGN NOTES (API / SCHEMA / MATH):" in seen["debrief"][-1] and "Buffer TTL = 5 min per stream" in seen["debrief"][-1]
@@ -278,11 +278,11 @@ def test_long_design_notes_preserve_tail_across_reload_export_deltas_hints_and_d
     notes_v2 = f"{base_notes}\n{tail_calc}"
     assert len(base_notes) > 8_500 and len(notes_v2) > 9_000
     assert client.post(f"/api/practice/{sid}/workspace", json={"workspace_context": {"design_notes": base_notes}}).status_code == 200
-    assert client.post(f"/api/practice/{sid}/workspace", json={"workspace_context": {"diagram_graph": {"version": 1, "nodes": [{"id": "n1", "type": "service", "label": "API", "note": "", "x": 40, "y": 40}], "edges": []}}}).status_code == 200
+    assert client.post(f"/api/practice/{sid}/workspace", json={"expected_workspace_revision": 1, "workspace_context": {"diagram_graph": {"version": 1, "nodes": [{"id": "n1", "type": "service", "label": "API", "note": "", "x": 40, "y": 40}], "edges": []}}}).status_code == 200
     assert client.get(f"/api/practice/sessions/{sid}").json()["session"]["workspace_context"]["design_notes"] == base_notes
 
     assert client.post(f"/api/practice/{sid}/turn", json={"text": "Here is my initial schema.", "expected_question_id": q0["id"]}).status_code == 200
-    assert client.post(f"/api/practice/{sid}/turn", json={"text": "Please review my capacity math.", "expected_question_id": q0["id"], "workspace_context": {"design_notes": notes_v2}}).status_code == 200
+    assert client.post(f"/api/practice/{sid}/turn", json={"expected_workspace_revision": 2, "text": "Please review my capacity math.", "expected_question_id": q0["id"], "workspace_context": {"design_notes": notes_v2}}).status_code == 200
     assert tail_calc in seen["messages"][-1][-1]["content"]
     assert client.post(f"/api/practice/{sid}/hint", json={}).status_code == 200 and seen["hint"] and tail_calc in seen["hint"][-1]
     assert client.post(f"/api/practice/{sid}/debrief", json={}).status_code == 200 and seen["debrief"] and tail_calc in seen["debrief"][-1]

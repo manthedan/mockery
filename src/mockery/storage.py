@@ -4,13 +4,14 @@ import contextlib
 import itertools
 import json
 import logging
+import os
 import struct
 import threading
 import time
 from pathlib import Path
 from typing import Any
 
-from .models import InterviewSession, Utterance
+from .models import InterviewSession, Utterance, atomic_write_private, ensure_private_dir
 from .sources import CHANNEL_CANDIDATE, CHANNEL_INTERVIEWER, CHANNEL_ROOM_MIC
 from .vad import SAMPLE_RATE
 
@@ -25,16 +26,23 @@ def _make_wav_header(data_size: int, sample_rate: int = SAMPLE_RATE) -> bytes:
     )
 
 def _atomic_write_text(path: Path, content: str) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(content, encoding="utf-8")
-    tmp.replace(path)
+    atomic_write_private(path, content.encode("utf-8"))
+
+def _private_opener(path: str, flags: int) -> int:
+    fd = os.open(path, flags | os.O_NOFOLLOW, 0o600)
+    try:
+        os.fchmod(fd, 0o600)
+    except OSError:
+        os.close(fd)
+        raise
+    return fd
 
 class SessionAudioArchive:
     """Crash-safe resumable 16kHz mono PCM WAV recorder with periodic RIFF header sync."""
 
     def __init__(self, sessions_dir: Path, session_id: str, *, header_sync_interval_s: float = 2.0) -> None:
         self.sessions_dir, self.session_id, self.header_sync_interval_s = sessions_dir, session_id, header_sync_interval_s
-        self.sessions_dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_dir(self.sessions_dir)
         self._streams: dict[str, list[Any]] = {}  # [fh, data_size, dirty, last_sync]
     def _sync_header(self, st: list[Any]) -> None:
         if st[2]:
@@ -49,7 +57,7 @@ class SessionAudioArchive:
         if (st := self._streams.get(name)) is None:
             wav = self.sessions_dir / f"{self.session_id}_{name}.wav"
             resuming = wav.exists() and wav.stat().st_size >= WAV_HEADER_BYTES
-            fh = wav.open("r+b" if resuming else "w+b")
+            fh = open(wav, "r+b" if resuming else "w+b", opener=_private_opener)
             fh.seek(0, 2) if resuming else fh.write(_make_wav_header(0))
             st = self._streams[name] = [fh, max(0, fh.tell() - WAV_HEADER_BYTES) if resuming else 0, False, time.monotonic()]
         st[0].write(pcm)
@@ -68,7 +76,7 @@ class SessionStore:
 
     def __init__(self, sessions_dir: Path) -> None:
         self.sessions_dir = sessions_dir
-        self.sessions_dir.mkdir(parents=True, exist_ok=True)
+        ensure_private_dir(self.sessions_dir)
         self._lock, self._io_lock = threading.Lock(), threading.Lock()
         self._pending: dict[str, str] = {}
         self._worker: threading.Thread | None = None
@@ -102,7 +110,7 @@ class SessionStore:
     def append_utterance_event(self, session_id: str, utt: Utterance) -> Path:
         path = self._jpath(Path(session_id).name)
         rec = {"logged_at_ms": int(time.time() * 1000), "type": "utterance_upsert", "utterance": utt.model_dump()}
-        with path.open("ab") as fh:
+        with open(path, "ab", opener=_private_opener) as fh:
             fh.write((json.dumps(rec) + "\n").encode("utf-8"))
             fh.flush()
         return path

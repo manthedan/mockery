@@ -52,7 +52,7 @@ CandidateProfileState = create_model(
 )
 
 class StaleResumeDocumentError(ValueError):
-    """Raised when a span toggle targets a superseded resume document."""
+    """Raised when a caller uses a superseded resume preview."""
 
 class CandidateProfileStore:
     """Stores candidate resume (0600 on disk; only redacted text leaves locally) and target job listings."""
@@ -79,8 +79,18 @@ class CandidateProfileStore:
         with self._lock:
             jds = self._state.job_listings
             return next((j for j in jds if j.id == self._state.active_jd_id), jds[0] if jds else None)
-    def resume_for_llm(self, *, is_local_llm: bool = False) -> str:
+    def preview_version(self) -> dict[str, Any]:
         with self._lock:
+            return {"doc_id": self._active_doc_token, "revision": self._resume_revision if self._state.resume else None}
+
+    def _check_preview(self, doc_id: str | None, revision: int | None) -> None:
+        if doc_id != self._active_doc_token or revision != (self._resume_revision if self._state.resume else None):
+            raise StaleResumeDocumentError("Resume changed. Review the latest redaction preview and try again.")
+
+    def resume_for_llm(self, *, is_local_llm: bool = False, preview: tuple[str | None, int | None] | None = None) -> str:
+        with self._lock:
+            if preview is not None:
+                self._check_preview(*preview)
             r = self._state.resume
             return (r.redacted_text or "")[:12_000] if r and r.raw_text.strip() else ""
     def _redact_profile(self, filename: str, raw_text: str, prefs: ResumeRedactionPrefs) -> ResumeProfile:
@@ -104,15 +114,15 @@ class CandidateProfileStore:
             return profile
     def _apply_prefs_change(
         self, compute_prefs: Callable[[ResumeProfile], ResumeRedactionPrefs | None],
-        *, expected_doc_id: str | None = None, raise_on_stale: bool = False,
+        *, expected_doc_id: str | None = None, revision: int | None = None, raise_on_stale: bool = False,
     ) -> ResumeProfile | None:
         with self._prefs_lock:
             with self._lock:
                 r, doc_token = self._state.resume, self._active_doc_token
                 if r is None or doc_token is None:
                     return None
-                if expected_doc_id and expected_doc_id != doc_token:
-                    raise StaleResumeDocumentError("Resume was updated in another tab — refresh first.")
+                if expected_doc_id is not None:
+                    self._check_preview(expected_doc_id, revision)
                 if (next_prefs := compute_prefs(r)) is None:
                     return None
                 rev, filename, raw_text = self._resume_revision, r.filename, r.raw_text
@@ -122,14 +132,20 @@ class CandidateProfileStore:
                     if raise_on_stale:
                         raise StaleResumeDocumentError("Resume was updated while toggling redaction — refresh first.")
                     return self._state.resume
+                self._resume_revision += 1
                 self._state.resume = profile
                 self._save_locked()
                 return profile
-    def update_redaction_prefs(self, prefs: ResumeRedactionPrefs) -> ResumeProfile | None:
-        return self._apply_prefs_change(lambda _r: prefs)
+    def update_redaction_prefs(
+        self, prefs: ResumeRedactionPrefs, *, expected_doc_id: str | None = None, revision: int | None = None,
+    ) -> ResumeProfile | None:
+        return self._apply_prefs_change(
+            lambda r: prefs.model_copy(update={"unredacted_values": r.prefs.unredacted_values}),
+            expected_doc_id=expected_doc_id, revision=revision, raise_on_stale=expected_doc_id is not None,
+        )
     def refresh_resume_redaction(self) -> ResumeProfile | None:
         return self._apply_prefs_change(lambda r: r.prefs.model_copy(deep=True))
-    def toggle_span_redaction(self, span_id: str, *, expected_doc_id: str | None = None) -> ResumeProfile | None:
+    def toggle_span_redaction(self, span_id: str, *, expected_doc_id: str | None = None, revision: int | None = None) -> ResumeProfile | None:
         def _toggle(r: ResumeProfile) -> ResumeRedactionPrefs | None:
             if (span := next((sp for sp in r.spans if sp.get("id") == span_id), None)) is None:
                 return None
@@ -138,9 +154,11 @@ class CandidateProfileStore:
             idx = next((i for i, v in enumerate(cur) if re.sub(r"\s+", " ", v.strip()).lower() == norm), -1)
             cur.pop(idx) if idx >= 0 else cur.append(orig)
             return r.prefs.model_copy(update={"unredacted_values": cur})
-        return self._apply_prefs_change(_toggle, expected_doc_id=expected_doc_id, raise_on_stale=True)
-    def clear_resume(self) -> None:
+        return self._apply_prefs_change(_toggle, expected_doc_id=expected_doc_id, revision=revision, raise_on_stale=True)
+    def clear_resume(self, *, expected_doc_id: str | None = None, revision: int | None = None) -> None:
         with self._lock:
+            if expected_doc_id is not None:
+                self._check_preview(expected_doc_id, revision)
             self._resume_revision += 1
             self._active_doc_token = self._state.resume = None
             self._save_locked()
@@ -188,7 +206,7 @@ class CandidateProfileStore:
                 for sp in (r.spans if r else ()) for orig in (str(sp.get("original") or ""),)
             ]
             resume_dict = None if r is None else {
-                **r.model_dump(exclude={"raw_text", "spans"}), "doc_id": self._active_doc_token or "",
+                **r.model_dump(exclude={"raw_text", "spans"}), "doc_id": self._active_doc_token or "", "revision": self._resume_revision,
                 "char_count": len(r.raw_text), "spans": spans,
             }
             from .state_machines import derive_resume_redaction_state, validate_profile_invariants

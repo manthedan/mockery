@@ -177,7 +177,8 @@ def test_practice_full_lifecycle_privacy_and_asr_routes(tmp_path: Path, monkeypa
     assert client.post("/api/practice/start", json={"interview_type": "behavioral"}).status_code == 403
     client.post("/api/addons/modules", json={"modules": {"practice_mode": True}})
 
-    start_res = client.post("/api/practice/start", json={"role_title": "Senior Software Engineer, Full-stack", "company": "Anthropic", "interview_type": "behavioral", "question_source": "mixed", "target_level": "L5", "question_count": 2})
+    preview = client.get("/api/status").json()["profile_summary"]["resume_version"]
+    start_res = client.post("/api/practice/start", json={"resume_doc_id": preview["doc_id"], "resume_revision": preview["revision"], "role_title": "Senior Software Engineer, Full-stack", "company": "Anthropic", "interview_type": "behavioral", "question_source": "mixed", "target_level": "L5", "question_count": 2})
     sess = start_res.json()["session"]
     sid = sess["id"]
     assert start_res.status_code == 200 and len(sess["questions"]) == 2 and len(sess["turns"]) == 1 and sess["turns"][0]["role"] == "interviewer"

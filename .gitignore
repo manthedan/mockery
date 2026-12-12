@@ -19,3 +19,7 @@ profiles/
 addons.json
 evals/runs/
 .DS_Store
+
+/banks/my_*.json
+/banks/.my_questions.lock
+/eval_cache/

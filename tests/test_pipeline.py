@@ -245,6 +245,7 @@ def test_websocket_blind_calibration_jsonl_and_dual_exports(tmp_path: Path) -> N
     _, client = _make_app(tmp_path)
     with _open_ws(client) as s:
         s.cmd("configure_session", config={"save_raw_audio": True, "mode": "remote_meet"})
+        s.cmd("start_capture")
         s.ws.send_bytes(_pcm_frame(CHANNEL_INTERVIEWER))
         msg1 = s.inject("interviewer", "Walk me through how your team migrated the billing monolith.", 1000, 5000, id="utt_ask1")
         qa_id = msg1["session"]["qa_groups_resolved"][0]["id"]
@@ -333,6 +334,7 @@ def test_codex_review_regressions(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
         )
         s3 = s.inject("interviewer", "partitioned the Kafka topic by tenant ID", 5000, 8500, id="utt_echo", rev=2, final=True)
         assert not any(u["id"] == "utt_echo" for u in s3["session"]["utterances"]) and s3["session"]["echo_bleed_dropped"] == 1
+        s.cmd("start_capture")
         s.ws.send_bytes(_pcm_frame(CHANNEL_INTERVIEWER))
         assert client.get(f"/api/sessions/{active_id}").status_code == 409
 

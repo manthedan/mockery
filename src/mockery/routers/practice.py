@@ -22,6 +22,7 @@ from ..practice_conversation import (
     build_practice_session_system_prompt,
     commit_practice_conversation_turn,
 )
+from ..profiles import StaleResumeDocumentError
 from ..rubrics import framework_for
 from ..state_machines import (
     AsyncJobState,
@@ -39,6 +40,8 @@ PRACTICE_SESSION_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{3,80}$")
 
 
 class PracticeStartRequest(BaseModel):
+    resume_doc_id: str | None = None
+    resume_revision: int | None = None
     role_title: str = ""
     company: str = ""
     interview_type: Literal["behavioral", "system_design", "coding", "general"] = "behavioral"
@@ -55,11 +58,13 @@ class PracticeStartRequest(BaseModel):
 
 class PracticeTurnRequest(BaseModel):
     text: str
+    expected_workspace_revision: int = Field(default=0, ge=0)
     workspace_context: dict[str, Any] | None = None
     expected_question_id: str | None = None
 
 
 class PracticeHintRequest(BaseModel):
+    expected_workspace_revision: int = Field(default=0, ge=0)
     workspace_context: dict[str, Any] | None = None
 
 
@@ -68,12 +73,14 @@ class PracticeNextRequest(BaseModel):
 
 
 class PracticeWorkspaceUpdateRequest(BaseModel):
+    expected_workspace_revision: int = Field(default=0, ge=0)
     workspace_context: dict[str, Any]
 
 
 class PracticeDebriefRequest(BaseModel):
     final_answer: str | None = None
     expected_question_id: str | None = None
+    expected_workspace_revision: int = Field(default=0, ge=0)
     workspace_context: dict[str, Any] | None = None
 
 
@@ -155,9 +162,15 @@ def merge_workspace_context(session: PracticeSession, patch: dict[str, Any] | No
     session.workspace_context = merged
 
 
-def _merge_ws(session: PracticeSession, patch: dict[str, Any] | None) -> None:
+def _merge_ws(session: PracticeSession, patch: dict[str, Any] | None, revision: int) -> None:
+    previous = session.workspace_context
     try:
         merge_workspace_context(session, patch)
+        if previous != session.workspace_context:
+            if revision != session.workspace_revision:
+                session.workspace_context = previous
+                raise HTTPException(409, detail="Workspace changed elsewhere. Copy your edits before reopening the saved session.")
+            session.workspace_revision += 1
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc
 
@@ -263,10 +276,16 @@ def build_practice_router(runtime: Any) -> APIRouter:
         )
         fb_reasons: list[str] = []
         try:
+            resume = "" if cfg.question_source == "bank_only" else runtime.profiles.resume_for_llm(
+                preview=(body.resume_doc_id, body.resume_revision)
+            )
+        except StaleResumeDocumentError as exc:
+            raise HTTPException(409, detail=str(exc)) from exc
+        try:
             planned_raw, opening = await runtime.llm.generate_practice_plan(
                 role_title=role_title, company=company, interview_type=cfg.interview_type, target_level=cfg.target_level,
                 question_source=cfg.question_source, question_count=cfg.question_count, bank_candidates=bank_candidates,
-                redacted_resume=runtime.profiles.resume_for_llm(), jd_text=jd_text,
+                redacted_resume=resume, jd_text=jd_text,
                 selected_question_id=cfg.selected_question_id, custom_question=custom_q,
                 rubric=cfg.rubric, fallback_reasons=fb_reasons,
             )
@@ -304,7 +323,7 @@ def build_practice_router(runtime: Any) -> APIRouter:
             if body.expected_question_id and body.expected_question_id != cur_q.id:
                 allowed, _ = compute_allowed_practice_events(session, phase=phase)
                 raise _conflict(phase.value, "submit_turn", allowed, "Active question has already advanced; refresh and answer the current question.")
-            _merge_ws(session, body.workspace_context)
+            _merge_ws(session, body.workspace_context, body.expected_workspace_revision)
             next_idx = session.current_question_index + 1
             next_q = session.questions[next_idx] if next_idx < len(session.questions) else None
             cand_turn = PracticeTurn(role="candidate", question_id=cur_q.id, text=answer_text)
@@ -373,7 +392,7 @@ def build_practice_router(runtime: Any) -> APIRouter:
     async def request_practice_hint(session_id: str, request: Request, body: PracticeHintRequest | None = None) -> dict[str, Any]:
         async with _locked_practice_event(runtime, session_id, "request_hint") as (session, phase):
             if body and body.workspace_context:
-                _merge_ws(session, body.workspace_context)
+                _merge_ws(session, body.workspace_context, body.expected_workspace_revision)
             if (cur_q := session.current_question()) is None:
                 raise _conflict(phase.value, "request_hint", [], "No active question in this practice session.")
             fb_reasons: list[str] = []
@@ -422,9 +441,9 @@ def build_practice_router(runtime: Any) -> APIRouter:
     @router.post("/api/practice/{session_id}/workspace")
     async def update_practice_workspace(session_id: str, body: PracticeWorkspaceUpdateRequest) -> dict[str, Any]:
         async with _locked_practice_event(runtime, session_id, "update_workspace") as (session, _):
-            _merge_ws(session, body.workspace_context)
+            _merge_ws(session, body.workspace_context, body.expected_workspace_revision)
             await asyncio.to_thread(runtime.practice_store.save, session)
-            return {"ok": True, "workspace_context": session.workspace_context, "state_machines": serialize_practice_state_machines(session)}
+            return {"ok": True, "workspace_revision": session.workspace_revision, "workspace_context": session.workspace_context, "state_machines": serialize_practice_state_machines(session)}
 
     @router.post("/api/practice/{session_id}/debrief")
     async def generate_practice_debrief(session_id: str, body: PracticeDebriefRequest | None = None) -> dict[str, Any]:
@@ -436,7 +455,7 @@ def build_practice_router(runtime: Any) -> APIRouter:
                     raise _conflict(phase.value, "generate_debrief", allowed, "This practice session was already debriefed in another tab; refresh before continuing.")
                 return {"session": serialize_practice_session(runtime, session), "debrief": session.debrief}
             if body and body.workspace_context:
-                _merge_ws(session, body.workspace_context)
+                _merge_ws(session, body.workspace_context, body.expected_workspace_revision)
             if final_answer := ((body.final_answer or "").strip() if body and body.final_answer else ""):
                 if len(final_answer) > MAX_PRACTICE_TURN_CHARS:
                     raise HTTPException(413, detail="Final answer exceeds maximum allowed length.")

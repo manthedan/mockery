@@ -65,7 +65,7 @@ _PracticeSessionBase = create_model(
     questions=(list[PracticeQuestionItem], _list_f()), current_question_index=(int, 0),
     turns=(list[PracticeTurn], _list_f()), live_nudge=(dict[str, Any] | None, None),
     debrief=(dict[str, Any] | None, None), retry_history=(list[dict[str, Any]], _list_f()),
-    workspace_context=(dict[str, Any], Field(default_factory=dict)), llm_conversation=(PracticeConversation | None, None),
+    workspace_revision=(int, 0), workspace_context=(dict[str, Any], Field(default_factory=dict)), llm_conversation=(PracticeConversation | None, None),
 )
 
 class PracticeSession(_PracticeSessionBase):

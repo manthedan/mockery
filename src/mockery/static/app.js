@@ -449,13 +449,10 @@ function connectWS() {
     clearTimeout(state.wsReconnectTimer);
     state.wsReconnectTimer = null;
     setWsState("connected", "ws_open");
-    let flushedStart = false;
     while (state.outbox.length && ws.readyState === WebSocket.OPEN) {
       const raw = state.outbox.shift();
-      try { if (JSON.parse(raw)?.type === "start_capture") flushedStart = true; } catch {}
       ws.send(raw);
     }
-    if (state.captureState === "streaming" && !flushedStart) sendCmd({ type: "start_capture" });
     if (state.modalState === "profile") profileAddons?.refreshProfile();
     syncAddonsFallbackPoll();
   };
@@ -465,6 +462,11 @@ function connectWS() {
     state.pendingNewSession = false;
     rollbackOptimisticState();
     setWsState("reconnecting", "ws_close");
+    state.captureRequest?.reject(new Error("Connection interrupted."));
+    if (state.captureState === "streaming") {
+      stopCaptureSession({ flush: false });
+      showToast("Recording interrupted. Check the transcript and resume when reconnected.", 8000);
+    }
     syncAddonsFallbackPoll();
     clearTimeout(state.wsReconnectTimer);
     state.wsReconnectTimer = setTimeout(() => { state.wsReconnectTimer = null; connectWS(); }, 1400);
@@ -489,6 +491,10 @@ function sendBinaryPcm(channelId, pcmArrayBuffer) {
 /* ---------------- Server Event Handling ---------------- */
 
 function handleServerMessage(msg) {
+  if (msg.type === "capture_accepted") return state.captureRequest?.resolve();
+  if (state.captureRequest && (msg.event === "start_capture" || msg.type === "capture_error" || msg.type === "error")) {
+    return state.captureRequest.reject(new Error(msg.remediation || msg.message || "Capture rejected."));
+  }
   if (msg.asr) { state.asr = msg.asr; renderAsrBadge(); renderDownloadsTray(); }
   if (msg.diarizer) state.diarizer = msg.diarizer;
   if (msg.type === "addons_status") return applyAddonsLiveUpdate(msg.addons, msg.tts || null, msg.profile || null, { packId: msg.pack_id || null, event: msg.event || null });
@@ -695,15 +701,29 @@ async function startCapture() {
     showToast("Exit Practice Mode before starting live recording.", 3000);
     return;
   }
-  const mode = el("modeSelect").value;
-  pushSessionConfig();
+  const config = currentConfigPayload(), mode = config.mode, socket = state.ws;
+  if (socket?.readyState !== WebSocket.OPEN || recordingElsewhere()) return showToast("Recording unavailable. Check the connection and other tabs.");
   closeAllPopovers();
   const prevForceWorkspace = state.forceWorkspace;
+  let requested = false;
   state.forceWorkspace = true;
   setCaptureState("requesting_permissions", "start_capture");
   try {
     const streams = await acquireAudioStreams(mode);
-    sendCmd({ type: "start_capture" });
+    for (const { stream } of streams) state.audioCleanupFns.push(() => stream.getTracks().forEach((track) => track.stop()));
+    if (state.ws !== socket || socket.readyState !== WebSocket.OPEN) throw new Error("Connection interrupted.");
+    try {
+      await new Promise((resolve, reject) => {
+        state.captureRequest = { resolve, reject };
+        state.captureTimeout = setTimeout(() => reject(new Error("Recording start timed out.")), 30000);
+        requested = true;
+        sendCmd({ type: "start_capture", config, ack: true });
+      });
+    } finally {
+      clearTimeout(state.captureTimeout);
+      state.captureRequest = null;
+    }
+    if (streams.some(({ stream }) => !stream.getAudioTracks().some((track) => track.readyState === "live"))) throw new Error("Audio source disconnected.");
     state.localSegmentStartedAt = Date.now();
     setCaptureState("streaming", "permissions_granted");
     for (const item of streams) attachStreamToSharedContext(item.ctx, item.stream, item.channelId, item.meterId);
@@ -713,7 +733,7 @@ async function startCapture() {
     stopAudioStreamsOnly();
     state.forceWorkspace = prevForceWorkspace;
     setCaptureState("idle", "permissions_failed");
-    sendCmd({ type: "cancel_capture" });
+    if (requested && state.ws === socket && socket.readyState === WebSocket.OPEN) sendCmd({ type: "cancel_capture" });
     showToast(`Could not start recording: ${err.message || err}`, 5500);
   }
 }
@@ -836,7 +856,7 @@ function renderWorkspaceMode() {
   el("appShell").classList.toggle("setup-mode", showLaunchpad);
   setHidden("setupLaunchpad", !showLaunchpad);
   setHidden("workspaceGrid", showLaunchpad);
-  if (el("setupStartBtn")) el("setupStartBtn").disabled = state.captureState !== "idle";
+  if (el("setupStartBtn")) el("setupStartBtn").disabled = state.captureState !== "idle" || recordingElsewhere();
   if (el("setupStartHint")) el("setupStartHint").textContent = START_HINTS[el("modeSelect").value] || START_HINTS.remote_meet;
   if (showLaunchpad && !state.homeVisible) { refreshHomeSessions(); practiceStudio?.refreshPracticeHistory(); }
   state.homeVisible = showLaunchpad;
@@ -857,6 +877,10 @@ function renderConnectionIndicator() {
   dot.classList.toggle("disconnected", state.wsState !== "connected");
 }
 
+function recordingElsewhere() {
+  return state.captureState === "idle" && state.session?.state_machines?.session?.phase === "capturing";
+}
+
 function renderCaptureControls() {
   const [startBtn, stopBtn, startLabel, stopLabel, dot, statusEl, statusText] = [
     "startCaptureBtn", "stopCaptureBtn", "startCaptureLabel", "stopCaptureLabel",
@@ -868,13 +892,16 @@ function renderCaptureControls() {
   const isResumable = ["awaiting_self_rating", "rated", "calibrated"].includes(phase);
 
   dot.classList.toggle("recording", cs === "streaming");
-  el("modeSelect").disabled = cs !== "idle";
+  el("modeSelect").disabled = cs !== "idle" || recordingElsewhere();
+  el("saveAudioCheckbox").disabled = el("setupSaveAudioProxy").disabled = recordingElsewhere() || cs === "requesting_permissions";
+  el("setupStartBtn").disabled = cs !== "idle" || recordingElsewhere() || phase === "calibrating";
   setHidden("newCardBtn", completed);
 
   if (statusEl && statusText) {
     const [tone, label] = cs === "streaming" ? ["rec", "Recording"]
       : cs === "stopping" ? ["busy", "Saving…"]
       : cs === "requesting_permissions" ? ["busy", "Waiting for permission…"]
+      : recordingElsewhere() ? ["busy", "Recording in another tab"]
       : phase === "calibrating" ? ["busy", "Stopped"]
       : isResumable ? ["ended", "Stopped"]
       : ["idle", "Not recording"];
@@ -895,7 +922,7 @@ function renderCaptureControls() {
     startBtn.classList.remove("btn-outline");
     startLabel.textContent = "Starting…";
   } else {
-    startBtn.disabled = phase === "calibrating";
+    startBtn.disabled = phase === "calibrating" || recordingElsewhere();
     startLabel.textContent = isResumable ? "Resume interview" : "Start recording";
     startBtn.classList.toggle("btn-primary", !isResumable);
     startBtn.classList.toggle("btn-outline", isResumable);
@@ -2112,7 +2139,11 @@ async function loadSavedSession(id) {
 }
 
 const currentConfigPayload = () => ({ role_title: el("roleInput").value, interview_type: el("typeSelect").value, mode: el("modeSelect").value, rubric_notes: el("rubricInput").value, save_raw_audio: el("saveAudioCheckbox").checked });
-function pushSessionConfig() { updateContextSummaryChip(); renderWorkspaceMode(); sendCmd({ type: "configure_session", config: currentConfigPayload() }); }
+function pushSessionConfig(field) {
+  updateContextSummaryChip(); renderWorkspaceMode();
+  if (recordingElsewhere()) return;
+  sendCmd({ type: "configure_session", config: { [field]: currentConfigPayload()[field] } });
+}
 
 function selectAndJumpToQa(qaId) {
   state.selectedQaId = qaId;
@@ -2173,23 +2204,24 @@ function initEvents() {
 
   bindRoleHeadline(el("setupRoleInput"));
   el("setupRoleInput").oninput = () => { if (!practiceStudio?.isHomePracticeMode?.()) { el("roleInput").value = el("setupRoleInput").value; updateContextSummaryChip(); } };
-  el("setupRoleInput").onchange = () => { if (!practiceStudio?.isHomePracticeMode?.()) pushSessionConfig(); };
+  el("setupRoleInput").onchange = () => { if (!practiceStudio?.isHomePracticeMode?.()) pushSessionConfig("role_title"); };
   el("roleInput").oninput = () => { el("setupRoleInput").value = el("roleInput").value; updateContextSummaryChip(); };
-  el("roleInput").onchange = el("typeSelect").onchange = pushSessionConfig;
-  el("setupRubricInput").onchange = () => { el("rubricInput").value = el("setupRubricInput").value; pushSessionConfig(); };
-  el("rubricInput").onchange = () => { el("setupRubricInput").value = el("rubricInput").value; pushSessionConfig(); };
-  el("saveAudioCheckbox").onchange = () => { el("setupSaveAudioProxy").checked = el("saveAudioCheckbox").checked; pushSessionConfig(); };
-  el("setupSaveAudioProxy").onchange = () => { el("saveAudioCheckbox").checked = el("setupSaveAudioProxy").checked; pushSessionConfig(); };
-  el("modeSelect").onchange = () => { renderSpeakerToggle(); pushSessionConfig(); };
+  el("roleInput").onchange = () => pushSessionConfig("role_title");
+  el("typeSelect").onchange = () => pushSessionConfig("interview_type");
+  el("setupRubricInput").onchange = () => { el("rubricInput").value = el("setupRubricInput").value; pushSessionConfig("rubric_notes"); };
+  el("rubricInput").onchange = () => { el("setupRubricInput").value = el("rubricInput").value; pushSessionConfig("rubric_notes"); };
+  el("saveAudioCheckbox").onchange = () => { el("setupSaveAudioProxy").checked = el("saveAudioCheckbox").checked; pushSessionConfig("save_raw_audio"); };
+  el("setupSaveAudioProxy").onchange = () => { el("saveAudioCheckbox").checked = el("setupSaveAudioProxy").checked; pushSessionConfig("save_raw_audio"); };
+  el("modeSelect").onchange = () => { renderSpeakerToggle(); pushSessionConfig("mode"); };
   el("llmFastModelInput").oninput = el("llmCalibModelInput").oninput = () => syncModelChoosers();
 
   el("setupTypePills").onclick = (ev) => {
     const btn = ev.target.closest("[data-setup-type]");
     if (!btn) return;
     if (practiceStudio?.isHomePracticeMode?.()) { syncPills("#setupTypePills [data-setup-type]", "data-setup-type", btn.getAttribute("data-setup-type"), { ariaPressed: true }); practiceStudio.refreshQuestionPicker?.(); return; }
-    el("typeSelect").value = btn.getAttribute("data-setup-type"); pushSessionConfig();
+    el("typeSelect").value = btn.getAttribute("data-setup-type"); pushSessionConfig("interview_type");
   };
-  el("setupModePills").onclick = (ev) => { const b = ev.target.closest("[data-setup-mode]"); if (b) { el("modeSelect").value = b.getAttribute("data-setup-mode"); renderSpeakerToggle(); pushSessionConfig(); } };
+  el("setupModePills").onclick = (ev) => { const b = ev.target.closest("[data-setup-mode]"); if (b) { el("modeSelect").value = b.getAttribute("data-setup-mode"); renderSpeakerToggle(); pushSessionConfig("mode"); } };
 
   for (const [btnId, popId] of POPOVER_PAIRS) onClick(btnId, (ev) => {
     ev.stopPropagation();
@@ -2378,7 +2410,7 @@ profileAddons = createProfileAddonsController({
     const roleLabel = jd.company ? `${jd.title} (${jd.company})` : jd.title;
     el("setupRoleInput").value = el("roleInput").value = roleLabel;
     if (el("contextRoleSummary")) el("contextRoleSummary").textContent = roleLabel;
-    pushSessionConfig();
+    pushSessionConfig("role_title");
     if (!practiceStudio?.setTargetLevel(jd.target_level)) practiceStudio?.refreshQuestionPicker();
   },
   onLevelApply: (level, opts) => practiceStudio?.setTargetLevel(level, opts),
@@ -2394,6 +2426,7 @@ profileAddons = createProfileAddonsController({
 });
 practiceStudio = createPracticeStudioController({
   state, el, escapeHtml, showToast, clientMachines, packOps,
+  reviewResume: () => profileAddons.openProfileModal(),
   onInstallPack: (packId) => profileAddons?.installPack(packId),
   onPracticeActiveChange: () => renderWorkspaceMode(),
   onHomeModeChange: () => profileAddons?.syncHomeJdTarget(),

@@ -71,15 +71,19 @@ def build_profile_router(runtime: Any) -> APIRouter:
         return await _set_resume_and_return(body.filename, body.text.strip())
 
     @router.post("/api/profile/resume/redact")
-    async def update_resume_redaction(body: ResumeRedactionPrefs) -> dict[str, Any]:
-        if await asyncio.to_thread(runtime.profiles.update_redaction_prefs, body) is None:
+    async def update_resume_redaction(body: ResumeRedactionPrefs, doc_id: str = "", revision: int = -1) -> dict[str, Any]:
+        try:
+            updated = await asyncio.to_thread(runtime.profiles.update_redaction_prefs, body, expected_doc_id=doc_id, revision=revision)
+        except StaleResumeDocumentError as exc:
+            raise HTTPException(409, detail=str(exc)) from exc
+        if updated is None:
             raise HTTPException(404, detail="Upload a resume first before configuring redaction.")
         return runtime.profiles.public_dict()
 
     @router.post("/api/profile/resume/toggle/{span_id}")
-    async def toggle_resume_span_redaction(span_id: str, doc_id: str | None = Query(default=None)) -> dict[str, Any]:
+    async def toggle_resume_span_redaction(span_id: str, doc_id: str = "", revision: int = -1) -> dict[str, Any]:
         try:
-            updated = await asyncio.to_thread(runtime.profiles.toggle_span_redaction, span_id, expected_doc_id=doc_id)
+            updated = await asyncio.to_thread(runtime.profiles.toggle_span_redaction, span_id, expected_doc_id=doc_id, revision=revision)
         except StaleResumeDocumentError as exc:
             raise HTTPException(409, detail=str(exc)) from exc
         if updated is None:
@@ -87,8 +91,11 @@ def build_profile_router(runtime: Any) -> APIRouter:
         return runtime.profiles.public_dict()
 
     @router.delete("/api/profile/resume")
-    async def delete_resume() -> dict[str, Any]:
-        runtime.profiles.clear_resume()
+    async def delete_resume(doc_id: str = "", revision: int = -1) -> dict[str, Any]:
+        try:
+            runtime.profiles.clear_resume(expected_doc_id=doc_id, revision=revision)
+        except StaleResumeDocumentError as exc:
+            raise HTTPException(409, detail=str(exc)) from exc
         return runtime.profiles.public_dict()
 
     @router.post("/api/profile/jd")
