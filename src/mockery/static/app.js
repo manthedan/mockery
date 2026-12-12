@@ -491,6 +491,14 @@ function sendBinaryPcm(channelId, pcmArrayBuffer) {
 /* ---------------- Server Event Handling ---------------- */
 
 function handleServerMessage(msg) {
+  if (msg.storage && msg.storage.session_id === (msg.session || state.session)?.id) {
+    const failed = msg.storage.unsaved;
+    setHidden("retryLiveSave", !failed);
+    if (failed && (!state.saveFailed || msg.save_failed)) showToast("Interview could not be saved. Check disk space and retry before leaving.", 8000);
+    else if (!failed && state.saveFailed && state.session?.id === msg.storage.session_id) showToast("Interview saved.");
+    state.saveFailed = failed;
+  }
+  if (msg.archive_failed) showToast("Audio file write failed. Audio saving is off. Transcription continues.", 8000);
   if (msg.type === "capture_accepted") return state.captureRequest?.resolve();
   if (state.captureRequest && (msg.event === "start_capture" || msg.type === "capture_error" || msg.type === "error")) {
     return state.captureRequest.reject(new Error(msg.remediation || msg.message || "Capture rejected."));
@@ -558,6 +566,10 @@ function handleServerMessage(msg) {
   state.optimisticBackup = null;
   const prevSelected = state.selectedQaId, prevSessionId = state.session?.id;
   state.session = msg.session;
+  if (msg.calibration_discarded) {
+    clearCalibStream();
+    showToast("The interview changed during calibration. Run the audit again.", 6000);
+  }
   if (prevSessionId && msg.session.id !== prevSessionId) clearCalibStream();
   if (msg.manual_speaker) state.manualSpeaker = msg.manual_speaker;
   if (msg.session_ended && state.captureState === "stopping") { clearTimeout(state.stopFallbackTimer); state.stopFallbackTimer = null; setCaptureState("idle"); }
@@ -1677,7 +1689,9 @@ function renderCalibrationPanel() {
   calibBtn.setAttribute("aria-busy", String(calibRunning));
   calibBtn.textContent = calibRunning ? "Reading the transcript…" : "Reveal the audit";
   if (el("blindCallNote")) {
-    el("blindCallNote").textContent = !calibRunning && !allowed.has("generate_calibration")
+    el("blindCallNote").textContent = !calibRunning && state.session?.calibration_stale
+      ? "Previous report is out of date. Run the audit again for this transcript."
+      : !calibRunning && !allowed.has("generate_calibration")
       ? (state.captureState === "streaming" ? "Available when the interview ends." : sm?.session?.blocked_reasons?.generate_calibration || "")
       : "";
   }
@@ -2181,6 +2195,7 @@ function initEvents() {
     document.body.appendChild(a); a.click(); a.remove();
   };
   for (const [id, fn] of [
+    ["retryLiveSave", () => sendCmd({ type: "retry_save" })],
     ["startCaptureBtn", startCapture], ["setupStartBtn", startCapture], ["stopCaptureBtn", () => stopCaptureSession({ flush: true })],
     ["setupSimulateBtn", () => { state.forceWorkspace = state.simulatorOpen = true; setHidden("manualForm", false); el("toggleSimulatorLabel").textContent = "Stop typing turns by hand"; renderWorkspaceMode(); el("manualTextInput").focus(); }],
     ["speakerToggleBtn", () => sendCmd({ type: "set_manual_speaker", speaker: state.manualSpeaker === "interviewer" ? "candidate" : "interviewer" })],

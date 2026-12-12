@@ -120,7 +120,7 @@ def derive_session_phase(
 ) -> SessionPhase:
     return _first((
         (is_capturing, SessionPhase.CAPTURING), (calibration_job == AsyncJobState.RUNNING, SessionPhase.CALIBRATING),
-        (bool(session.calibration_markdown), SessionPhase.CALIBRATED),
+        (session.calibration_current, SessionPhase.CALIBRATED),
         (session.self_rating is not None, SessionPhase.RATED),
         (bool(session.utterances or session.ended_epoch_ms is not None), SessionPhase.AWAITING_SELF_RATING),
     ), SessionPhase.READY)
@@ -140,7 +140,7 @@ def compute_allowed_session_events(
         else ("Wait for calibration to finish before opening a saved session." if cal else None)
     )
     cal_err = (
-        "Calibration is already running." if cal
+        "End recording before generating calibration." if cap else "Calibration is already running." if cal
         else (None if session.utterances else "Record or inject at least one utterance before calibrating.")
     )
     dive_err = None if any(qa.utterance_ids for qa in session.qa_groups) else "No active card with utterances yet."

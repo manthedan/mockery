@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
+import json
 import os
 import secrets
 import time
@@ -137,6 +139,7 @@ class _QABase(BaseModel):
 QAGroup = create_model(
     "QAGroup", __base__=_QABase, __module__=__name__, id=(str, _id_f("qa")), index=(int, ...),
     card_kind=(Literal["question", "phase"], "question"), title=(str, ...), main_question=(str, ""),
+    title_source=(Literal["lead", "manual", "topic"], "topic"),
     utterance_ids=(list[str], _list_f()), dive_deeper_history=(list[DiveDeeperResponse], _list_f()),
     speculative_cache=(DiveDeeperResponse | None, None), notes=(str, ""), started_ms=(int, 0), updated_ms=(int, 0),
 )
@@ -160,10 +163,28 @@ _SessionBase = create_model(
     config=(SessionConfig, Field(default_factory=SessionConfig)), utterances=(list[Utterance], _list_f()),
     warmup_utterance_ids=(list[str], _list_f()), qa_groups=(list[QAGroup], _list_f()),
     pending_reviews=(list[PendingReviewItem], _list_f()), echo_bleed_dropped=(int, 0),
+    calibration_evidence=(str | None, None),
     self_rating=(InterviewerSelfRating | None, None), calibration_markdown=(str | None, None),
 )
 
 class InterviewSession(_SessionBase):
+    def evidence_digest(self) -> str:
+        evidence = (
+            self.config.role_title, self.config.interview_type, self.config.rubric_notes,
+            self.self_rating.model_dump(exclude={"submitted_at_ms"}) if self.self_rating else None,
+            [(u.id, u.rev, u.final, u.speaker, u.text, u.start_ms, u.end_ms) for u in self.utterances],
+            [(q.id, q.index, q.card_kind, q.title, q.notes, q.utterance_ids) for q in self.qa_groups],
+        )
+        return hashlib.sha256(json.dumps(evidence, ensure_ascii=False).encode()).hexdigest()
+
+    @property
+    def calibration_current(self) -> bool:
+        return bool(self.calibration_markdown and self.calibration_evidence == self.evidence_digest())
+
+    def record_calibration(self, markdown: str) -> None:
+        self.calibration_evidence = self.evidence_digest()
+        self.calibration_markdown = markdown
+
     def utterance_map(self) -> dict[str, Utterance]:
         return {u.id: u for u in self.utterances}
     def upsert_utterance_with_status(self, incoming: Utterance) -> tuple[Utterance, bool, bool]:
@@ -260,6 +281,6 @@ class InterviewSession(_SessionBase):
                 *(["\n**Suggested Dive-Deeper Probes:**", *(f"  - *[{p.angle}]* {p.question} *(Why: {p.why})*" for p in qa.dive_deeper_history[-1].probes)] if is_int and qa.dive_deeper_history else []),
                 "",
             ])
-        if is_int and self.calibration_markdown:
+        if is_int and self.calibration_current:
             lines.extend(["---", "", "## Calibration & Interviewer Coaching Report", "", self.calibration_markdown, ""])
         return "\n".join(lines)

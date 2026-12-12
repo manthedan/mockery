@@ -398,7 +398,7 @@ class AppRuntime:
 
 def _session_state_msg(runtime: AppRuntime, extra: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
-        "type": "session_state", "session": _serialize_session(runtime), "asr": runtime.asr.status_dict(),
+        "type": "session_state", "session": _serialize_session(runtime), "storage": runtime.store.status(runtime.active_session.id), "asr": runtime.asr.status_dict(),
         "diarizer": runtime.diarizer.status_dict(), "manual_speaker": runtime.audio_router.manual_speaker, **(extra or {}),
     }
 
@@ -412,12 +412,23 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
             with suppress(Exception):
                 await asyncio.to_thread(runtime.tts.warm_up_installed)
 
+        async def watch_storage() -> None:
+            previous = runtime.store.status(runtime.active_session.id)
+            while True:
+                await asyncio.sleep(0.5)
+                current = runtime.store.status(runtime.active_session.id)
+                if current != previous and (current["unsaved"] or previous["unsaved"] or current["errors"] != previous["errors"]):
+                    await runtime.broadcast_all({"type": "storage_status", "storage": current})
+                previous = current
+
+        storage_task = asyncio.create_task(watch_storage())
         tts_task = None
         if preload_asr:
             runtime.asr.start_background_load()
             runtime.voice_embedder.start_background_load()
             tts_task = asyncio.create_task(_warm_tts())
         yield
+        _cancel_nowait(storage_task)
         _cancel_nowait(tts_task)
         _cancel_nowait(runtime.asr_watcher_task)
         if runtime._addons_broadcast_task is not None and not runtime._addons_broadcast_task.done():
@@ -503,7 +514,7 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
                 "jd_count": len(runtime.profiles.state.job_listings),
             },
             "data_dir": str(runtime.project_root), "sessions_dir": str(runtime.store.sessions_dir),
-            "session": _serialize_session(runtime),
+            "session": _serialize_session(runtime), "storage": runtime.store.status(runtime.active_session.id),
         }
 
     app.include_router(build_profile_router(runtime))
@@ -719,7 +730,12 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
             if decision.ignored_stale:
                 return
             if utt.final or existing is None or (utt.rev % 4 == 0):
-                runtime.store.append_utterance_event(target_session.id, utt)
+                try:
+                    runtime.store.append_utterance_event(target_session.id, utt)
+                except OSError:
+                    logger.exception("Journal write failed, saving the full transcript")
+                    if not utt.final:
+                        runtime.store.save_live(target_session)
             if utt.final:
                 runtime.store.save_live(target_session)
             if runtime.active_session is target_session:
@@ -764,6 +780,7 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
                     runtime.diarizer.swap_roles(mark_manual=False)
                     for u in target.utterances:
                         u.speaker = "candidate" if u.speaker == "interviewer" else "interviewer"
+                    runtime.grouper.refresh_speaker_roles(target)
                     runtime.store.save(target)
                     await broadcast_session({"roles_auto_swapped": True, "roles_auto_swapped_rationale": res.get("rationale", "")})
             except Exception as exc:
@@ -864,8 +881,13 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
                     if capture_gate["closed"] or runtime.capturing_sender is not send_json:
                         continue
                     raw_bytes = message["bytes"]
-                    if (arch := runtime.ensure_archive()) is not None:
-                        arch.append_frame(raw_bytes)
+                    try:
+                        if (arch := runtime.ensure_archive()) is not None:
+                            arch.append_frame(raw_bytes)
+                    except OSError:
+                        runtime.active_session.config.save_raw_audio = False
+                        runtime.close_archive()
+                        await broadcast_session({"archive_failed": True})
                     cur_s, cur_r, cur_d = runtime.active_session, runtime.audio_router, runtime.diarizer
                     for seg in cur_r.ingest_binary_frame(raw_bytes):
                         if seg.kind == "partial":
@@ -886,6 +908,9 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
                         )
                     except InvalidStateTransitionError as exc:
                         await send_json(exc.to_dict())
+                    except OSError:
+                        logger.exception("Session file operation failed")
+                        await broadcast_session({"session_ended": not runtime.is_capturing, "save_failed": True})
                     except (json.JSONDecodeError, ValidationError, ValueError, TypeError) as exc:
                         logger.warning("Rejected invalid WS command: %s", exc)
                         await send_json({"type": "error", "message": f"Invalid command: {exc}"})
@@ -1013,6 +1038,10 @@ async def _handle_ws_command(
                 capture_gate["closed"] = False
         return await broadcast_session()
 
+    if action == "retry_save":
+        runtime.store.save(sess)
+        return await broadcast_session()
+
     if action == "configure_session":
         async with runtime.capture_lifecycle_lock():
             _require_capture_owner(runtime, send_json, action, "Change recording settings in the tab that started capture.")
@@ -1119,7 +1148,7 @@ async def _handle_ws_command(
     if action == "update_qa_meta":
         if (qa := next((q for q in sess.qa_groups if q.id == str(cmd.get("qa_id", ""))), None)) is not None:
             if "title" in cmd and str(cmd["title"]).strip():
-                qa.title = str(cmd["title"]).strip()
+                qa.title, qa.title_source = str(cmd["title"]).strip(), "manual"
             if "notes" in cmd:
                 qa.notes = str(cmd["notes"])
             runtime.store.save(sess)
@@ -1140,6 +1169,7 @@ async def _handle_ws_command(
         runtime.role_orientation_checked.add(sess.id)
         for u in sess.utterances:
             u.speaker = "candidate" if u.speaker == "interviewer" else "interviewer"
+        runtime.grouper.refresh_speaker_roles(sess)
         runtime.store.save(sess)
         return await broadcast_session({"roles_swapped": True})
 
@@ -1254,12 +1284,19 @@ async def _handle_ws_command(
                         if last_flush == 0.0 or (now - last_flush) >= 0.12 or sum(len(c) for c in delta_buf) >= 240:
                             await _flush_delta(now)
 
-                report_md = await runtime.llm.generate_calibration_report(sess, on_delta=_on_delta)
+                snapshot = sess.model_copy(deep=True)
+                evidence = snapshot.evidence_digest()
+                report_md = await runtime.llm.generate_calibration_report(snapshot, on_delta=_on_delta)
                 if not runtime.is_live_session(sess, job_epoch):
                     return
                 if delta_buf:
                     await _flush_delta(time.monotonic())
-                sess.calibration_markdown, runtime.calibration_job = report_md, AsyncJobState.IDLE
+                if not runtime.is_live_session(sess, job_epoch):
+                    return
+                runtime.calibration_job = AsyncJobState.IDLE
+                if sess.evidence_digest() != evidence:
+                    return await broadcast_session({"calibration_discarded": True})
+                sess.record_calibration(report_md)
                 runtime.store.save(sess)
                 await runtime.broadcast_all({"type": "calibration_ready", "markdown": report_md})
                 await broadcast_session()
@@ -1277,7 +1314,10 @@ def _serialize_session(runtime: AppRuntime) -> dict[str, Any]:
 
 def _serialize_session_obj(runtime: AppRuntime, session: InterviewSession) -> dict[str, Any]:
     is_active = session.id == runtime.active_session.id
-    data = session.model_dump()
+    data = session.model_dump(exclude={"calibration_evidence"})
+    data["calibration_stale"] = bool(session.calibration_markdown and not session.calibration_current)
+    if data["calibration_stale"]:
+        data["calibration_markdown"] = None
     data["live_elapsed_ms"] = runtime.live_elapsed_ms() if is_active else session.elapsed_capture_ms
     data["metrics"] = session.compute_metrics().model_dump()
     utt_by_id = {u["id"]: u for u in data["utterances"]}

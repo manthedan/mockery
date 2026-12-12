@@ -257,13 +257,14 @@ def test_websocket_blind_calibration_jsonl_and_dual_exports(tmp_path: Path) -> N
         probe_res = s.ws.receive_json()
         assert probe_res["type"] == "dive_deeper_result" and len(probe_res["result"]["probes"]) == 3
         _ = s.ws.receive_json()
+        assert s.cmd("generate_calibration")["type"] == "transition_rejected"
+        s.cmd("flush_and_end")
         _, cal_ready, final_state = s.calib({
             "hire_signal": "lean_hire", "perceived_level": "L5 Senior",
             "gut_rationale": "Clear migration sequencing", "biggest_concern": "Heavy use of 'we' without clear individual ownership",
         })
         assert "lean_hire" in cal_ready["markdown"]
         session_id = final_state["session"]["id"]
-        s.cmd("flush_and_end")
 
     sessions_dir = tmp_path / "sessions"
     assert (sessions_dir / f"{session_id}.events.jsonl").exists() and (sessions_dir / f"{session_id}_interviewer.wav").exists()
@@ -735,7 +736,7 @@ def test_storage_debounced_wav_and_fast_list_recent_parity(tmp_path: Path) -> No
     sess, grouper = InterviewSession(id="20261120_999999_perf", config=cfg), QAGrouper()
     grouper.ingest_utterance(sess, speaker="interviewer", text="Design a rate limiter.", start_ms=1000, end_ms=3500)
     grouper.ingest_utterance(sess, speaker="candidate", text="I would use token buckets.", start_ms=4000, end_ms=9200)
-    sess.calibration_markdown = "## Verdict\nStrong Hire"
+    sess.record_calibration("## Verdict\nStrong Hire")
     store.save(sess)
     recent = store.list_recent()
     assert len(recent) == 1

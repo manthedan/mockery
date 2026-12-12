@@ -112,7 +112,8 @@ def _build_card(
     extra: dict[str, Any] = {"id": card_id} if card_id else {}
     return QAGroup(
         **extra, index=index, card_kind=card_kind, title=title,
-        main_question=lead.text if lead and lead.speaker == "interviewer" else "",
+        main_question=next((umap[uid].text for uid in ids if uid in umap and umap[uid].speaker == "interviewer"), ""),
+        title_source="lead" if lead and title == make_concise_title(lead.text) else "topic",
         utterance_ids=ids, started_ms=lead.start_ms if lead else default_ms,
         updated_ms=tail.end_ms if tail else default_ms,
     )
@@ -140,15 +141,20 @@ def _needs_topic_check(utt: Utterance, kind: str, cand_w: int, prev: Utterance |
     )
 
 
-def _refresh_card_question(session: InterviewSession, owner: QAGroup, *, overwrite: bool = False) -> None:
+def _refresh_card_question(session: InterviewSession, owner: QAGroup) -> None:
     owner.speculative_cache = None
-    if overwrite or not owner.main_question:
-        first_i = next((u for u in session.utterances_for_card(owner) if u.speaker == "interviewer"), None)
-        owner.main_question = first_i.text if first_i else ("" if overwrite else owner.main_question)
+    first_i = next((u for u in session.utterances_for_card(owner) if u.speaker == "interviewer"), None)
+    owner.main_question = first_i.text if first_i else ""
+    if owner.title_source == "lead":
+        owner.title = make_concise_title(owner.main_question) if first_i else "Discussion Thread"
 
 
 class QAGrouper:
     """Maintains derived `QAGroup` cards (`Q1..Qn` / `P1..Pn`) over `InterviewSession.utterances`."""
+
+    def refresh_speaker_roles(self, session: InterviewSession) -> None:
+        for qa in session.qa_groups:
+            _refresh_card_question(session, qa)
 
     def sync_card_kinds(self, session: InterviewSession) -> None:
         kind = _card_kind(session)
@@ -184,8 +190,7 @@ class QAGrouper:
         cand_spec = stored.final and stored.speaker == "candidate"
         if not is_new and (owner := _owner_card(session, stored.id)) is not None:
             owner.updated_ms = max(owner.updated_ms, stored.end_ms)
-            if owner.main_question == "" and stored.speaker == "interviewer":
-                owner.main_question = stored.text
+            _refresh_card_question(session, owner)
             if stored.final and stored.speaker == "interviewer" and stored.id in owner.utterance_ids:
                 if (pos := owner.utterance_ids.index(stored.id)) > 0:
                     umap = session.utterance_map()
@@ -236,7 +241,8 @@ class QAGrouper:
         if cand_w < 25 and not is_bc:
             if not cur.main_question:
                 cur.main_question = stored.text
-                if cur.title.startswith(("Question ", "Phase ")):
+                if cur.title_source == "lead" or (cur.title_source == "topic" and cur.title.startswith(("Question ", "Phase "))):
+                    cur.title_source = "lead"
                     cur.title = make_concise_title(stored.text)
             return GroupingDecision(cur.id, stored.id)
         check = _needs_topic_check(stored, kind, cand_w, card_utts[-1] if card_utts else None, wc)
@@ -264,7 +270,10 @@ class QAGrouper:
                     prev.updated_ms = max(u.end_ms for u in rem)
         idx = len(session.qa_groups) + 1
         ids = hoisted if hoisted and hoisted[0] in umap else []
-        return self._insert_card(session, ids, idx - 1, title, f"{'Phase' if kind == 'phase' else 'Question'} {idx}", now_ms)
+        card = self._insert_card(session, ids, idx - 1, title, f"{'Phase' if kind == 'phase' else 'Question'} {idx}", now_ms)
+        if title.strip():
+            card.title_source = "manual"
+        return card
 
     def split_utterance_to_new_card(
         self, session: InterviewSession, qa_id: str, utterance_id: str, new_title: str | None = None
@@ -317,6 +326,9 @@ class QAGrouper:
         ]
         if not rebuilt:
             return False
+        for card in rebuilt:
+            if (prior := old_by_lead.get(card.utterance_ids[0])) and prior.title_source == "manual":
+                card.title, card.title_source = prior.title, "manual"
         r_sets = [set(c.utterance_ids) for c in rebuilt]
         for old_i, old_qa in enumerate(old_cards):
             if old_qa.notes.strip() or old_qa.dive_deeper_history:
@@ -405,9 +417,9 @@ class QAGrouper:
                     _refresh_card_question(session, owner)
                     if (
                         owner.utterance_ids[:1] == [updated.id] and updated.speaker == "interviewer"
-                        and owner.title in ("Introduction & Background", "Discussion Thread")
+                        and owner.title_source != "manual" and owner.title in ("Introduction & Background", "Discussion Thread")
                     ):
-                        owner.title = make_concise_title(updated.text)
+                        owner.title, owner.title_source = make_concise_title(updated.text), "lead"
             created, pivot, title_fallback, can_promote = [updated], updated, True, wants_flip
         if is_high:
             session.pending_reviews = [r for r in session.pending_reviews if r.utterance_id != orig.id]
@@ -415,8 +427,8 @@ class QAGrouper:
             title = plan.suggested_title or make_concise_title(pivot.text)
             if qa := self._open_card_at_utterance(session, pivot.id, suggested_title=title):
                 res.mutated, res.opened_new_qa_id = True, qa.id
-            elif title_fallback and owner and owner.utterance_ids[:1] == [pivot.id] and plan.suggested_title:
-                owner.title, res.mutated = plan.suggested_title, True
+            elif title_fallback and owner and owner.title_source != "manual" and owner.utterance_ids[:1] == [pivot.id] and plan.suggested_title:
+                owner.title, owner.title_source, res.mutated = plan.suggested_title, "topic", True
         elif in_warmup and not session.qa_groups and can_promote:
             if u := next((u for u in created if _can_open_first(u, len(u.text.split()))), None):
                 t = plan.suggested_title or make_concise_title(u.text)
@@ -434,7 +446,7 @@ class QAGrouper:
             r for r in session.pending_reviews if not (r.utterance_id == utterance_id and r.kind == "flip_speaker")
         ]
         if (owner := _owner_card(session, utterance_id)) is not None:
-            _refresh_card_question(session, owner, overwrite=True)
+            _refresh_card_question(session, owner)
         return updated
 
     def resolve_pending_review(

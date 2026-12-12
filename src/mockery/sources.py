@@ -54,8 +54,16 @@ class CrossChannelBleedFilter:
         if len(toks := WORD_RE.findall(mic_text.lower())) < 3:
             return False
         mic_set = set(toks)
-        near = [t for cs, ce, t in self._recent_candidate if start_ms <= ce + 2500 and end_ms >= cs - 2500]
-        return bool(near) and len(mic_set & set().union(*near)) / len(mic_set) >= 0.70
+        for cs, ce, tokens in self._recent_candidate:
+            overlap = min(end_ms, ce) - max(start_ms, cs)
+            if overlap <= 0:
+                if len(toks) <= 6 or mic_text.rstrip().endswith(("?", "？", "؟")):
+                    continue
+                if overlap < -500 or mic_set != tokens:
+                    continue
+            if len(mic_set & tokens) / len(mic_set) >= 0.70:
+                return True
+        return False
 
 
 class SessionAudioRouter:

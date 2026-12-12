@@ -79,8 +79,20 @@ class SessionStore:
         ensure_private_dir(self.sessions_dir)
         self._lock, self._io_lock = threading.Lock(), threading.Lock()
         self._pending: dict[str, str] = {}
+        self._unsaved: set[str] = set()
         self._worker: threading.Thread | None = None
         self.bg_write_errors, self.last_bg_write_error = 0, None
+    def status(self, session_id: str) -> dict[str, Any]:
+        with self._lock:
+            return {"session_id": session_id, "unsaved": session_id in self._unsaved, "errors": self.bg_write_errors}
+
+    def _set_unsaved(self, sid: str, failed: bool) -> None:
+        with self._lock:
+            if failed:
+                self._unsaved.add(sid)
+            else:
+                self._unsaved.discard(sid)
+
     def _jpath(self, safe_id: str) -> Path:
         return self.sessions_dir / f"{safe_id}.events.jsonl"
     def _prep(self, session: InterviewSession) -> str:
@@ -98,8 +110,13 @@ class SessionStore:
                 try:
                     _atomic_write_text(self.sessions_dir / f"{safe_id}.json", payload)
                 except Exception as exc:
-                    self.bg_write_errors, self.last_bg_write_error = self.bg_write_errors + 1, f"{safe_id}: {exc}"
+                    with self._lock:
+                        self._unsaved.add(safe_id)
+                        self.bg_write_errors += 1
+                        self.last_bg_write_error = f"{safe_id}: {exc}"
                     logger.exception("Background live save failed for session %s", safe_id)
+                else:
+                    self._set_unsaved(safe_id, False)
     def flush_pending(self) -> None:
         while True:
             with self._lock:
@@ -131,8 +148,13 @@ class SessionStore:
         with self._io_lock:
             with self._lock:
                 self._pending.pop(sid, None)
-            for p, txt in writes:
-                _atomic_write_text(p, txt)
+            try:
+                for p, txt in writes:
+                    _atomic_write_text(p, txt)
+            except OSError:
+                self._set_unsaved(sid, True)
+                raise
+            self._set_unsaved(sid, False)
         return jp, mp
     def _replay_journal_into(self, session: InterviewSession, safe_id: str, *, offset: int = 0) -> int:
         path = self._jpath(safe_id)
@@ -181,7 +203,7 @@ class SessionStore:
                     "id": str(data["id"]), "created_at_iso": str(data.get("created_at_iso", "")),
                     "role_title": str(cfg.get("role_title", "")), "interview_type": str(cfg.get("interview_type", "behavioral")),
                     "mode": str(cfg.get("mode", "remote_meet")), "qa_count": len(data.get("qa_groups") or []),
-                    "duration_seconds": round(max(0.0, span / 1000.0), 1), "has_calibration": bool(data.get("calibration_markdown")),
+                    "duration_seconds": round(max(0.0, span / 1000.0), 1), "has_calibration": bool(data.get("calibration_markdown") and (saved := self.load(sid)) and saved.calibration_current),
                     **({"recovered": True} if recovered else {}),
                 }
         return None
