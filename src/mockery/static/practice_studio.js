@@ -140,7 +140,7 @@ function downsampleToInt16(floatChunks, inputRate, targetRate = 16000) {
 
 export function createPracticeStudioController({
   state, el, escapeHtml, showToast, onPracticeActiveChange,
-  clientMachines = null, packOps = null, onInstallPack = null, reviewResume = null, onHomeModeChange = null,
+  clientMachines = null, packOps = null, onInstallPack = null, reviewResume = null, isResumeUpdating = null, onHomeModeChange = null,
 }) {
   const storedFw = readStore(FRAMEWORK_STORAGE_KEY, "carl");
   const local = {
@@ -199,6 +199,13 @@ export function createPracticeStudioController({
     if (!show) return;
     const st = workspaceSaveMachine.state;
     pill.classList.remove("is-saving", "is-dirty", "is-error");
+    if (local.workspaceConflict) {
+      pill.textContent = "Conflict · Download both";
+      pill.title = "Save a local JSON copy of your edits and the server version for comparison";
+      pill.disabled = false;
+      pill.classList.add("is-error");
+      return;
+    }
     if (st === "dirty" || st === "saving") {
       if (!local.savePendingSince) local.savePendingSince = Date.now();
       const waited = Date.now() - local.savePendingSince;
@@ -215,6 +222,7 @@ export function createPracticeStudioController({
   function resetWorkspaceSaveState() {
     clearTimer("workspaceSyncTimer"); clearTimer("saveStatusTimer"); clearExitForceArm();
     workspaceWrites = Promise.resolve();
+    local.workspaceConflict = null;
     local.workspaceDirty = false; local.workspaceSaveSeq = local.workspaceAckSeq = local.savePendingSince = 0;
     workspaceSaveMachine.reset("saved", { event: "session_reset" });
     renderWorkspaceSaveStatus();
@@ -960,6 +968,19 @@ export function createPracticeStudioController({
     return flushPromise;
   }
 
+  function downloadWorkspaceConflict() {
+    const saved = local.workspaceConflict;
+    const comparison = {
+      session_id: local.session.id, base_revision: local.session.workspace_revision,
+      local: getActiveWorkspaceContext() || local.session.workspace_context,
+      saved_revision: saved.workspace_revision, saved: saved.workspace_context,
+    };
+    const href = URL.createObjectURL(new Blob([JSON.stringify(comparison, null, 2)], { type: "application/json" }));
+    const link = Object.assign(document.createElement("a"), { href, download: "mockery-workspace-conflict.json" });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  }
+
   let workspaceWrites = Promise.resolve();
   function queueWorkspaceWrite(path, body, opts, seq = null) {
     const sid = local.session.id, gen = local.sessionGen;
@@ -969,7 +990,13 @@ export function createPracticeStudioController({
       const result = await postJson(`/api/practice/${encodeURIComponent(sid)}/${path}`, {
         ...body, expected_workspace_revision: local.session.workspace_revision ?? 0,
       }, opts);
-      if (result.res.ok && gen === local.sessionGen && local.session?.id === sid) {
+      if (gen !== local.sessionGen || local.session?.id !== sid) return result;
+      if (result.data.detail?.code === "workspace_conflict") {
+        local.workspaceConflict = result.data.detail;
+        local.workspaceDirty = true;
+        renderWorkspaceSaveStatus();
+      } else if (result.res.ok && body.workspace_context) {
+        local.workspaceConflict = null;
         const revision = result.data.session?.workspace_revision ?? result.data.workspace_revision;
         if (revision != null) local.session.workspace_revision = revision;
       }
@@ -1239,7 +1266,9 @@ export function createPracticeStudioController({
         opMachine.reset("idle", { event: "exit_blocked_unsaved" });
         setBusy(false);
         renderPracticeSession();
-        showToast("Could not save your latest workspace edits — click Retry Save, or click Home again to leave without saving.", 4500);
+        showToast(local.workspaceConflict
+          ? "Download both workspace versions before leaving. Click Home again to discard local edits."
+          : "Could not save your latest workspace edits — click Retry Save, or click Home again to leave without saving.", 4500);
         return false;
       }
     }
@@ -1287,6 +1316,15 @@ export function createPracticeStudioController({
       el("practiceCustomQuestionInput")?.focus();
       return;
     }
+    const preview = state.reviewedResume, latest = state.profileSummary?.resume_version;
+    if (local.questionSource !== "bank_only" && isResumeUpdating?.()) {
+      return showToast("Wait for the resume preview to finish updating.", 3500);
+    }
+    if (local.questionSource !== "bank_only" && state.profileSummary?.has_resume &&
+        (!preview || preview.doc_id !== latest?.doc_id || preview.revision !== latest?.revision)) {
+      reviewResume?.();
+      return showToast("Review the redacted resume, then start your practice session.", 5000);
+    }
     const btn = el("practiceStartBtn"), hintEl = el("practiceStartHint");
     return enterPracticeSession({
       opState: "starting", event: "start_practice", doneEvent: "start_practice_done",
@@ -1310,7 +1348,7 @@ export function createPracticeStudioController({
             : `Selecting prompts and warming up your AI interviewer…${suffix}`;
         });
         const { res, data } = await postJson("/api/practice/start", {
-          resume_doc_id: state.profileSummary?.resume_version?.doc_id, resume_revision: state.profileSummary?.resume_version?.revision,
+          resume_doc_id: preview?.doc_id, resume_revision: preview?.revision,
           role_title: roleTitle, interview_type: fmt, question_source: local.questionSource,
           answer_framework: fmt === "behavioral" ? local.answerFramework : "carl",
           target_level: local.targetLevel, coach_style: "supportive",
@@ -1932,7 +1970,7 @@ export function createPracticeStudioController({
       ["practiceStartBtn", startNewPractice], ["practiceConvToggleBtn", () => setConversationCollapsed(!local.convCollapsed)],
       ["practiceHomeBtn", () => exitPracticeToHome()],
       ["practiceNewFromDebriefBtn", async () => { if (await exitPracticeToHome()) setHomeMode("practice"); }],
-      ["practiceWorkspaceSaveStatus", () => { if (["error", "dirty"].includes(workspaceSaveMachine.state)) pushWorkspaceSnapshot(); }],
+      ["practiceWorkspaceSaveStatus", () => { if (local.workspaceConflict) downloadWorkspaceConflict(); else if (["error", "dirty"].includes(workspaceSaveMachine.state)) pushWorkspaceSnapshot(); }],
       ["practiceBargeInBtn", stopSpeaking],
       ["practiceVoiceToggleBtn", () => { local.voiceEnabled = !local.voiceEnabled; if (!local.voiceEnabled) stopSpeaking(); renderVoiceToggle(); }],
       ["practiceProfileBtn", () => el("profileBtn")?.click()], ["practiceSettingsBtn", () => el("settingsBtn")?.click()],

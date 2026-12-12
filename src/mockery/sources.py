@@ -11,7 +11,7 @@ from .models import CaptureMode, SpeakerRole
 from .vad import ChannelVADSegmenter, SileroVADRuntime, VADEvent
 
 CHANNEL_INTERVIEWER, CHANNEL_CANDIDATE, CHANNEL_ROOM_MIC = 0x01, 0x02, 0x03
-WORD_RE = re.compile(r"[a-z0-9']+")
+WORD_RE = re.compile(r"[\w']+")
 
 
 @dataclass

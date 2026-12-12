@@ -154,7 +154,7 @@ export function createRedactionQueueCoordinator() {
     invalidate() { epoch += 1; queue = []; return epoch; },
     enqueue(op) {
       const last = queue[queue.length - 1];
-      if (op.type === "prefs" && last?.type === "prefs" && last.epoch === epoch) { last.payload = op.payload; return epoch; }
+      if (op.type === "prefs" && last?.type === "prefs" && last.epoch === epoch) { last.payload = { ...last.payload, ...op.payload }; return epoch; }
       queue.push({ ...op, epoch });
       return epoch;
     },

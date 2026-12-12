@@ -502,5 +502,7 @@ def test_workspace_stale_tabs_and_lost_acknowledgement(tmp_path: Path) -> None:
         assert client.post(f"{base}/workspace", json=payload).json()["workspace_revision"] == 1
     for route in ("workspace", "hint", "turn", "debrief"):
         stale = {**payload, "workspace_context": {"code": "print(1)"}, "text": "Synthetic turn", "final_answer": "Synthetic answer"}
-        assert client.post(f"{base}/{route}", json=stale).status_code == 409
+        conflict = client.post(f"{base}/{route}", json=stale)
+        assert conflict.status_code == 409
+        assert conflict.json()["detail"]["workspace_context"] == payload["workspace_context"]
     assert rt.practice_store.get(session.id).workspace_context == payload["workspace_context"]

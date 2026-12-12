@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from contextlib import suppress
-from typing import Any
+from typing import Any, Literal
+
+import numpy as np
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -13,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from ..downloads import format_download_error
 from ..state_machines import InvalidStateTransitionError
+from ..vad import FRAME_SAMPLES, SAMPLE_RATE, ChannelVADSegmenter
 
 MAX_ASR_AUDIO_BYTES = 4 * 1024 * 1024
 
@@ -190,6 +193,25 @@ def build_addons_router(runtime: Any, *, decode_audio_fn: Callable[[bytes, str],
             headers={"X-TTS-Engine": engine, "X-TTS-Sample-Rate": str(sample_rate), "X-TTS-Channels": "1",
                      "X-TTS-Sample-Format": "pcm_s16le", "Cache-Control": "no-store"},
         )
+
+    @router.post("/api/asr/check")
+    async def check_local_speech(mode: Literal["remote_meet", "in_person"]) -> dict[str, Any]:
+        if runtime.is_capturing or not runtime.speech_status()["offline_ready"][mode]:
+            raise HTTPException(409, detail="Wait for speech setup to finish and stop recording before checking.")
+        await _acquire_sem(runtime._asr_http_sem, "Transcription is busy. Try again shortly.")
+        try:
+            def run_check() -> None:
+                clip = np.zeros(SAMPLE_RATE, dtype=np.float32)
+                ChannelVADSegmenter(runtime.vad_runtime).push_float32(clip[:FRAME_SAMPLES])
+                runtime.asr.transcribe_pcm(clip)
+                if mode == "in_person" and runtime.active_session.config.auto_diarize:
+                    runtime.voice_embedder.embed_one(clip)
+            await asyncio.to_thread(run_check)
+            return {"ok": True, "mode": mode}
+        except Exception as exc:
+            raise HTTPException(503, detail="Local speech check failed. Check installed speech packs and restart Mockery.") from exc
+        finally:
+            runtime._asr_http_sem.release()
 
     @router.post("/api/asr/transcribe")
     async def transcribe_local_audio(request: Request) -> dict[str, Any]:

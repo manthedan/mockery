@@ -74,7 +74,7 @@ class ChannelVADSegmenter:
     def __init__(
         self, runtime: SileroVADRuntime, *, speech_threshold: float = 0.50, silence_threshold: float = 0.35,
         pre_roll_frames: int = 10, min_speech_ms: int = 280, min_silence_ms: int = 700,
-        partial_interval_ms: int = 1250, soft_segment_ms: int = 14000, soft_silence_ms: int = 280,
+        partial_interval_ms: int = 1250, first_partial_ms: int = 750, soft_segment_ms: int = 14000, soft_silence_ms: int = 280,
         max_segment_ms: int = 24000, initial_offset_ms: int = 0,
     ) -> None:
         f = FRAME_MS
@@ -82,6 +82,7 @@ class ChannelVADSegmenter:
         self.min_speech_frames, self.min_silence_frames = max(1, min_speech_ms // f), max(1, min_silence_ms // f)
         self.soft_silence_frames, self.soft_segment_frames = max(1, soft_silence_ms // f), max(50, soft_segment_ms // f)
         self.partial_interval_frames = max(8, partial_interval_ms // f)
+        self.first_partial_frames = min(self.partial_interval_frames, max(8, first_partial_ms // f))
         self.max_segment_frames = max(100, max_segment_ms // f)
         self._onnx_state = np.zeros((2, 1, 128), np.float32)
         self._frame_inp = np.zeros((1, CONTEXT_SAMPLES + FRAME_SAMPLES), np.float32)
@@ -141,7 +142,8 @@ class ChannelVADSegmenter:
         soft_hit = seg_n >= self.soft_segment_frames and sil >= self.soft_silence_frames
         if sil >= self.min_silence_frames or seg_n >= self.max_segment_frames or soft_hit:
             return self._finalize(idx + 1)
-        if self._turn_state == VADTurnState.SPEAKING and self._since_partial >= self.partial_interval_frames:
+        interval = self.partial_interval_frames if self._active_rev else self.first_partial_frames
+        if self._turn_state == VADTurnState.SPEAKING and self._since_partial >= interval:
             self._since_partial, self._active_rev = 0, self._active_rev + 1
             return VADEvent(
                 self._active_utt_id, self._active_rev, "partial", np.concatenate(self._seg_frames),

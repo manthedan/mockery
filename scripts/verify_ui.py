@@ -353,6 +353,63 @@ def _temp_server(prefix: str, *, seed: bool = False, offline_llm: bool = True) -
         shutil.rmtree(data_dir, ignore_errors=True)
 
 
+async def check_capture_tabs(cdp: CDPClient, base: str, out_dir: Path | None) -> tuple[bool, bool]:
+    """Two real app tabs with silent Web Audio tracks and a delayed permission grant."""
+    target = (await cdp.send("Target.createTarget", {"url": "about:blank"}))["targetId"]
+    peer_url = cdp.ws_url.rsplit("/", 1)[0] + "/" + target
+    setup = """
+        window.WebSocket = class extends WebSocket {
+          constructor(...args) { super(...args); window.testSocket = this; }
+        };
+        navigator.mediaDevices.getUserMedia = async () => {
+          const ctx = new AudioContext();
+          const stream = ctx.createMediaStreamDestination().stream;
+          window.testMic = stream.getAudioTracks()[0];
+          if (window.delayGrant) await new Promise(resolve => window.grant = resolve);
+          return stream;
+        };
+    """
+
+    async def until(tab, condition):
+        for _ in range(100):
+            if await tab.eval(condition):
+                return
+            await asyncio.sleep(0.1)
+        raise RuntimeError(f"Timed out waiting for {condition} in capture test")
+
+    async def start(tab):
+        await tab.send("Runtime.evaluate", {"expression": "document.getElementById('setupStartBtn').click()", "userGesture": True})
+
+    try:
+        async with CDPClient(peer_url, out_dir) as peer:
+            for tab in (cdp, peer):
+                await tab.send("Page.addScriptToEvaluateOnNewDocument", {"source": setup})
+                await tab.navigate(base)
+                await until(tab, "window.__MOCKERY_STATE__?.wsState === 'connected'")
+            await cdp.eval("document.querySelector('[data-setup-mode=in_person]').click()")
+            await until(peer, "document.getElementById('modeSelect').value === 'in_person'")
+            await peer.eval("window.delayGrant = true")
+            await start(peer)
+            await until(peer, "!!window.grant")
+            await start(cdp)
+            await until(cdp, "window.__MOCKERY_STATE__.captureState === 'streaming'")
+            await peer.eval("window.grant()")
+            await until(peer, "window.__MOCKERY_STATE__.captureState === 'idle'")
+            rejected = await peer.eval("""window.testMic.readyState === 'ended' &&
+                document.getElementById('setupStartBtn').disabled && document.getElementById('startCaptureBtn').disabled""")
+            await cdp.screenshot("capture_owner.png")
+            await cdp.eval("window.testSocket.close()")
+            await until(cdp, "window.__MOCKERY_STATE__.captureState === 'idle'")
+            await until(cdp, "window.__MOCKERY_STATE__.wsState === 'connected'")
+            await until(peer, "!document.getElementById('setupStartBtn').disabled")
+            interrupted = await cdp.eval("window.testMic.readyState === 'ended' && window.__MOCKERY_STATE__.captureState === 'idle'")
+            if peer.exceptions or cdp.exceptions:
+                raise RuntimeError(f"Capture exceptions {peer.exceptions + cdp.exceptions}")
+            return rejected, interrupted
+    finally:
+        await cdp.send("Target.closeTarget", {"targetId": target})
+
+
 async def run_uat(out_dir: Path | None) -> int:
     if out_dir is not None:
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -402,6 +459,8 @@ async def run_uat(out_dir: Path | None) -> int:
                 role_test = await cdp.eval("(() => { const el = document.getElementById('setupRoleInput'); if (!el) return { ok: false }; el.focus(); el.value = 'Principal Systems Engineer\\nPlatform Core'; el.dispatchEvent(new Event('input', { bubbles: true })); return { tag: el.tagName, value: el.value, hasNewline: el.value.includes('\\n') }; })()")
                 record("home_role_textarea_strips_newlines", role_test.get("tag") == "TEXTAREA" and not role_test.get("hasNewline"), str(role_test))
 
+                await cdp.click("#profileBtn", 0.35)
+                await cdp.press_key("Escape", "Escape", wait=0.2)
                 # My questions: paste a list, find it in the picker, remove one, keep on start
                 await cdp.click('[data-home-mode="practice"]', 0.6)
                 await cdp.eval("(() => { const p = document.getElementById('practiceQuestionPicker'); p.value = '__custom__'; p.dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('practiceQuestionListDetails').open = true; document.getElementById('practiceQuestionListInput').value = '1. Tell me about a missed deadline.\\n2. Why this role?'; document.getElementById('practiceSaveQuestionListBtn').click(); })()", 1.0)
@@ -505,6 +564,32 @@ async def run_uat(out_dir: Path | None) -> int:
                 await check_no_overflow(cdp, "narrow_1024x768_whiteboard_no_overflow", "whiteboard_1024x768")
                 record("suite2_zero_uncaught_js_exceptions", len(cdp.exceptions) == 0, f"exceptions={cdp.exceptions}")
 
+                await cdp.eval("""(async () => {
+                  const sid = "prac_sd_active";
+                  const {session} = await (await fetch("/api/practice/sessions/" + sid)).json();
+                  const response = await fetch("/api/practice/" + sid + "/workspace", {
+                    method: "POST", headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({expected_workspace_revision: session.workspace_revision,
+                      workspace_context: {design_notes: "Edit from another tab"}}),
+                  });
+                  if (!response.ok) throw new Error("Could not stage concurrent edit");
+                  [...document.querySelectorAll('#practiceStudioSlot button')].find(b => b.innerText.trim() === 'SVC')?.click();
+                })()""", 1.5)
+                conflict = await cdp.eval("""(async () => {
+                  const pill = document.getElementById("practiceWorkspaceSaveStatus");
+                  const {session} = await (await fetch("/api/practice/sessions/prac_sd_active")).json();
+                  return pill.textContent.includes("Download both") && !pill.disabled &&
+                    session.workspace_context.design_notes === "Edit from another tab" &&
+                    document.querySelectorAll("#practiceStudioSlot g.sd-node").length > session.workspace_context.diagram_graph.nodes.length;
+                })()""")
+                record("workspace_conflict_keeps_both_edits", conflict)
+                await cdp.screenshot("workspace_conflict.png")
+                await cdp.click("#practiceHomeBtn", 0.4)
+                await cdp.click("#practiceHomeBtn", 0.4)
+                rejected, interrupted = await check_capture_tabs(cdp, base_seeded, out_dir)
+                record("second_tab_releases_mic_on_rejected_start", rejected)
+                record("connection_loss_releases_mic_without_silent_resume", interrupted)
+
     passed = sum(1 for c in checks if c["passed"])
     print(f"\nUAT Summary: {passed}/{len(checks)} passed, {len(checks) - passed} failed")
     return 0 if passed == len(checks) else 1
@@ -571,7 +656,7 @@ async def run_explore(steps: int, seed: int) -> int:
                         break
 
     print(f"UI Explorer (seed={seed}, steps={len(trace)}): {'PASS' if not failures else 'FAIL'}")
-    print("Trace:", " -> ".join(trace[:12]) + (" -> ..." if len(trace) > 12 else ""))
+    print("Trace", " -> ".join(trace))
     if failures:
         for f in failures:
             print(f"  [INVARIANT VIOLATION] {f}", file=sys.stderr)
@@ -618,7 +703,7 @@ async def run_snapshots(out_dir: Path) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Mockery headless Chrome CDP verification CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("uat", help="Run deterministic 29-check Browser UAT suite.").add_argument("--out-dir", type=Path, default=None, help="Optional directory to save UAT screenshots.")
+    sub.add_parser("uat", help="Run deterministic Browser UAT suite.").add_argument("--out-dir", type=Path, default=None, help="Optional directory to save UAT screenshots.")
     p_exp = sub.add_parser("explore", help="Run Bombadil-style property-based UI invariant explorer.")
     p_exp.add_argument("--steps", type=int, default=35, help="Number of randomized UI interaction steps.")
     p_exp.add_argument("--seed", type=int, default=42, help="Deterministic RNG seed.")

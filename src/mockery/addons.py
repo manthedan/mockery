@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
-from .asr import parakeet_snapshot_is_complete
+from .asr import PARAKEET_WEIGHT_BYTES, parakeet_snapshot_is_complete
 from .downloads import (
     DownloadCancelledError, DownloadProgress, filter_supported_kwargs, format_download_error,
     hf_hub_dir, hf_repo_delete, make_hf_progress_tqdm_class, raise_if_cancelled,
@@ -40,10 +40,10 @@ _PACK_CATALOG: tuple[tuple[str, str, str, str, int, str, str], ...] = (
     ("rampart_pii", "Resume Privacy Scrubber", "Rampart", "privacy", RAMPART_APPROX_MB,
      "Finds names, employers, and contact details on this Mac,"
      " so they are hidden before anything reaches a cloud AI.", RAMPART_REPO_ID),
-    ("parakeet_v2", "English Speech Recognition", "Parakeet TDT 0.6B v2", "speech", 600,
+    ("parakeet_v2", "English Speech Recognition", "Parakeet TDT 0.6B v2", "speech", round(PARAKEET_WEIGHT_BYTES["v2"] / 2**20),
      "Offline speech recognition for English. Turns what you say into text without leaving this Mac.",
      "mlx-community/parakeet-tdt-0.6b-v2"),
-    ("parakeet_v3", "Multilingual Speech Recognition", "Parakeet TDT 0.6B v3", "speech", 620,
+    ("parakeet_v3", "Multilingual Speech Recognition", "Parakeet TDT 0.6B v3", "speech", round(PARAKEET_WEIGHT_BYTES["v3"] / 2**20),
      "Offline speech recognition for 25 European languages.", "mlx-community/parakeet-tdt-0.6b-v3"),
     ("phonon_tts", "Phonon Fast Voice", "Phonon-31M", "voice", PHONON_APPROX_MB,
      "A lightweight interviewer voice that answers instantly, fully offline.", PHONON_REPO_ID),

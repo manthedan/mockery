@@ -169,7 +169,11 @@ def _merge_ws(session: PracticeSession, patch: dict[str, Any] | None, revision: 
         if previous != session.workspace_context:
             if revision != session.workspace_revision:
                 session.workspace_context = previous
-                raise HTTPException(409, detail="Workspace changed elsewhere. Copy your edits before reopening the saved session.")
+                raise HTTPException(409, detail={
+                    "code": "workspace_conflict", "workspace_revision": session.workspace_revision,
+                    "workspace_context": previous,
+                    "message": "Workspace changed elsewhere. Download both versions before reopening the saved session.",
+                })
             session.workspace_revision += 1
     except ValueError as exc:
         raise HTTPException(400, detail=str(exc)) from exc

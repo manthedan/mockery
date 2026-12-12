@@ -20,8 +20,9 @@ const escapeHtmlBasic = (val) =>
 
 export const jdRoleLabel = (jd) => (jd?.title ? (jd.company ? `${jd.title} (${jd.company})` : jd.title) : "");
 
-const fmtPackSize = (mb) => (Number.isFinite(Number(mb)) && Number(mb) > 0 ? `${Number(mb) >= 10 ? Math.round(mb) : Math.round(mb * 10) / 10} MB` : "");
+const fmtPackSize = (mb) => mb >= 1024 ? `${(mb * 2**20 / 1e9).toFixed(2)} GB` : (Number.isFinite(Number(mb)) && Number(mb) > 0 ? `${Number(mb) >= 10 ? Math.round(mb) : Math.round(mb * 10) / 10} MB` : "");
 const fmtBytesMb = (bytes) => {
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(2)} GB`;
   const mb = Number(bytes) / (1024 * 1024);
   return Number.isFinite(mb) && mb > 0 ? `${mb >= 100 ? Math.round(mb) : mb.toFixed(1)} MB` : "0 MB";
 };
@@ -170,6 +171,7 @@ export function createProfileAddonsController(opts) {
   function renderProfileSummaryIndicators(summary = null) {
     const sum = summary || buildSummaryFromProfile(local.profile);
     state.profileSummary = sum;
+    if (!sum?.has_resume) state.reviewedResume = null;
     onProfileSummaryChange?.(sum);
     setHidden("profileReadyDot", !Boolean(sum?.has_resume || sum?.active_jd));
     const jd = sum?.active_jd || null, homeSummary = el("homeProfileSummary");
@@ -246,6 +248,7 @@ export function createProfileAddonsController(opts) {
     [["profileTabResume", "resume"], ["profileTabJd", "jd"], ["profileTabBanks", "banks"]].forEach(([id, t]) => setHidden(id, tab !== t));
     setHidden("profileFooterHint", tab === "banks");
     el("profileModal")?.setAttribute("data-profile-tab-active", tab);
+    if (tab === "resume" && !skipLoadBanks) renderResumeTab();
     if (tab === "banks" && !skipLoadBanks) loadBanks();
   }
   async function openProfileModal(initialTab = "resume") {
@@ -327,6 +330,9 @@ export function createProfileAddonsController(opts) {
     }
     const previewEl = el("resumeRedactedPreview");
     if (previewEl) previewEl.innerHTML = renderHighlightedRedactedText(r.redacted_text || "", r.spans || []);
+    if (previewEl && state.modalState === "profile" && local.activeTab === "resume") {
+      state.reviewedResume = { doc_id: r.doc_id, revision: r.revision };
+    }
   }
 
   async function runResumeMutation(op, url, fetchOpts, { meta, startToast, fallbackErr, failMs, errPrefix, onSuccess }) {
@@ -398,6 +404,12 @@ export function createProfileAddonsController(opts) {
           if (res.status === 409) { redactionCoord.invalidate(); await refreshProfile(); }
           return;
         }
+        if (data.resume?.doc_id !== op.preview.doc_id || data.resume.revision !== op.preview.revision + 1) {
+          redactionCoord.invalidate();
+          await refreshProfile();
+          showToast("Resume changed. Review the latest preview before making more edits.");
+          return;
+        }
         op.preview.revision = data.resume.revision;
         local.profile = data;
         if (isQueueEmpty()) setProfile(data);
@@ -417,14 +429,9 @@ export function createProfileAddonsController(opts) {
     redactionCoord.enqueue({ ...op, preview: queuePreview });
     return drainRedactionQueue();
   }
-  const saveRedactionPrefs = () => enqueueRedaction({
+  const saveCustomTerms = () => enqueueRedaction({
     type: "prefs",
-    payload: {
-      keep_location: Boolean(el("prefKeepLocation")?.checked),
-      hide_employers_and_schools: Boolean(el("prefHideOrgs")?.checked),
-      custom_terms: (el("prefCustomTerms")?.value || "").split(",").map((s) => s.trim()).filter((s) => s.length >= 2),
-      use_rampart: true,
-    },
+    payload: { custom_terms: (el("prefCustomTerms")?.value || "").split(",").map((s) => s.trim()).filter((s) => s.length >= 2) },
   });
   const toggleSpanRedaction = (spanId) =>
     spanId ? enqueueRedaction({ type: "toggle", spanId }) : undefined;
@@ -739,9 +746,10 @@ export function createProfileAddonsController(opts) {
     on("resumeSubmitPasteBtn", "click", submitPastedResume);
     on("resumeDeleteBtn", "click", deleteResume);
     on("installRampartQuickBtn", "click", () => installPack("rampart_pii"));
-    onAll(["prefKeepLocation", "prefHideOrgs"], "change", saveRedactionPrefs);
-    on("prefApplyCustomBtn", "click", saveRedactionPrefs);
-    onEnter("prefCustomTerms", saveRedactionPrefs);
+    on("prefKeepLocation", "change", (ev) => enqueueRedaction({ type: "prefs", payload: { keep_location: ev.target.checked } }));
+    on("prefHideOrgs", "change", (ev) => enqueueRedaction({ type: "prefs", payload: { hide_employers_and_schools: ev.target.checked } }));
+    on("prefApplyCustomBtn", "click", saveCustomTerms);
+    onEnter("prefCustomTerms", saveCustomTerms);
     onClosest("resumePiiChips", "click", [["data-toggle-span-id", toggleSpanRedaction]]);
 
     on("jdImportBtn", "click", importJobListing);
@@ -772,6 +780,7 @@ export function createProfileAddonsController(opts) {
 
   bindEvents();
   return {
+    isResumeUpdating: () => local.busyResumeMutation || redactionCoord.busy,
     applyStatusSnapshot, syncPackOpsFromAddons, openProfileModal, refreshProfile, refreshAddons,
     renderAddonsSection, installPack, cancelPack, getStateSnapshot,
     syncHomeJdTarget: () => { if (state.profileSummary) renderProfileSummaryIndicators(state.profileSummary); },

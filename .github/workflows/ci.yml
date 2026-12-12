@@ -32,7 +32,7 @@ jobs:
         run: brew install ffmpeg
 
       - name: Cache Hugging Face models
-        # Parakeet ASR, WeSpeaker and Silero VAD weights (~2.3 GB), keyed on the files that pin them.
+        # Parakeet ASR, WeSpeaker and Silero VAD weights (~2.6 GB), keyed on the files that pin them.
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/huggingface/hub
@@ -45,3 +45,39 @@ jobs:
 
       - name: Ruff, architecture lint, JS syntax and pytest
         run: uv run --frozen python scripts/check.py
+
+  browser:
+    name: Browser acceptance and UI explorer
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        with:
+          enable-cache: true
+      - name: Install dependencies and cache the speech detector
+        run: |
+          uv sync --frozen
+          uv run --frozen python -c 'from mockery.vad import SileroVADRuntime; SileroVADRuntime(eager=True)'
+      - name: Browser acceptance
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p ui-results
+          uv run --frozen python scripts/verify_ui.py uat --out-dir ui-results 2>&1 | tee ui-results/uat.log
+      - name: Seeded UI explorer
+        if: success() || failure()
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: |
+          set -o pipefail
+          mkdir -p ui-results
+          uv run --frozen python scripts/verify_ui.py explore --steps 35 --seed 42 2>&1 | tee ui-results/explorer.log
+      - name: Preserve browser diagnostics
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: browser-diagnostics
+          path: ui-results/
+          retention-days: 7

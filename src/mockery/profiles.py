@@ -140,7 +140,7 @@ class CandidateProfileStore:
         self, prefs: ResumeRedactionPrefs, *, expected_doc_id: str | None = None, revision: int | None = None,
     ) -> ResumeProfile | None:
         return self._apply_prefs_change(
-            lambda r: prefs.model_copy(update={"unredacted_values": r.prefs.unredacted_values}),
+            lambda r: r.prefs.model_copy(update=prefs.model_dump(exclude_unset=True, exclude={"unredacted_values"})),
             expected_doc_id=expected_doc_id, revision=revision, raise_on_stale=expected_doc_id is not None,
         )
     def refresh_resume_redaction(self) -> ResumeProfile | None:

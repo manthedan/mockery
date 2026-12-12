@@ -26,6 +26,8 @@ from .models import DEFAULT_PARAKEET_MODEL, PARAKEET_CHECKPOINTS
 from .state_machines import ASR_MODEL_TRANSITIONS, ASRModelState
 
 logger = logging.getLogger(__name__)
+
+PARAKEET_WEIGHT_BYTES = {"v2": 2_471_559_904, "v3": 2_508_288_736}
 CONTROL_TOKEN_RE, WHITESPACE_RE = re.compile(r"<unk>|<pad>|<\|[^|>]*\|>"), re.compile(r"\s+")
 DEFAULT_MLX_CACHE_LIMIT_MB, LONG_UTTERANCE_CACHE_CLEAR_SEC = 64, 10.0
 STREAM_WARM_START_SEC, STREAM_CACHE_CAPACITY = 3.0, 512
@@ -311,7 +313,7 @@ class ParakeetEngine:
                     else:
                         logger.warning("Local Parakeet cache for %s at %s is incomplete; downloading.", target_id, c)
                 if source == target_id:
-                    approx_b = (620 if "v3" in target_id else 600) * 1024 * 1024
+                    approx_b = PARAKEET_WEIGHT_BYTES["v3" if "v3" in target_id else "v2"]
                     def _on_prog(prog: dict[str, Any]) -> None:
                         with self._state_lock:
                             if self._load_gen == expected_gen:

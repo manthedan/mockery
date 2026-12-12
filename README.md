@@ -127,7 +127,7 @@ curl -fsSL https://raw.githubusercontent.com/manthedan/mockery/main/install.sh |
 Then launch **Mockery** from Applications or Spotlight (⌘ Space → `Mockery`).
 
 - Lives in your menu bar and opens the studio at `http://127.0.0.1:8765`.
-- First launch downloads the offline Parakeet speech engine once (~600 MB). After that, transcription works with no internet.
+- First launch downloads Parakeet weights (~2.47 GB for English v2 or ~2.51 GB for multilingual v3), Silero speech detection and WeSpeaker for in-person speaker identification. Allow extra disk space for caches. Encoder quantization happens after download. Choose your capture mode and use **Check offline speech** on the home screen before going offline. The check uses synthetic audio and does not test microphone permissions or AI coaching.
 - The welcome screen auto-detects installed CLIs and local models so you can connect in one click—or skip straight to transcript-only.
 
 ### Run from source
@@ -165,7 +165,7 @@ Run **Settings → Test connection** to verify your setup before an interview.
 
 | On your Mac, always | What it is |
 | --- | --- |
-| Speech-to-text | Parakeet TDT 0.6B on MLX. Downloaded once (~600 MB), then 100% offline. |
+| Speech-to-text | Parakeet TDT 0.6B on MLX. English weights are ~2.47 GB. Recognition runs locally. [Speech measurements](docs/speech-benchmarks.md) |
 | Speaker separation | WeSpeaker on CoreML. Acoustic diarization for two voices on a single mic. |
 | Interviewer voice | Optional Kokoro or Phonon neural voice packs; built-in macOS speech works out of the box. |
 | Resume redaction | Optional Rampart on-device scrubber (~15 MB). Basic PII detection is built in. |

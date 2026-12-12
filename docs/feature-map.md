@@ -12,6 +12,8 @@ Shared vocabulary mapping user-facing surfaces to exact DOM landmarks, JS module
 - **Copilot launch controls (`#copilotLaunchRows`, `#copilotLaunchCta`):** `#setupModePills`, `#setupRubricInput`, `#setupSaveAudioProxy`, `#setupStartBtn`, `#setupSimulateBtn`
 - **Backend routes:** `GET /api/status`, `GET /api/practice/sessions`, `POST /api/practice/start`, `GET /api/sessions`
 
+The live launchpad offers `#checkOfflineSpeech` once the models for the selected mode are ready. `POST /api/asr/check?mode=remote_meet` or `mode=in_person` runs synthetic audio locally. See [speech measurements](speech-benchmarks.md).
+
 ## 2. Onboarding Modal (`#onboardingModal`)
 - **Primary modules:** `src/mockery/static/app.js`, `src/mockery/static/profile_addons.js`
 - **Key landmarks:** `#onboardingModalTitle`, `.onboard-detected-list` (2-column grid when >=3 local CLIs detected), `#onboardSkipBtn`, `#closeOnboardingBtn`, voice & add-on pack selection
@@ -29,6 +31,8 @@ Shared vocabulary mapping user-facing surfaces to exact DOM landmarks, JS module
 - **Backend routes (`routers/profile.py`):** `GET /api/profile`, `POST /api/profile/resume/file`, `POST /api/profile/resume/text`, `POST /api/profile/resume/redact`, `POST /api/profile/resume/toggle/{span_id}`, `DELETE /api/profile/resume`, `POST /api/profile/jd`, `POST /api/profile/jd/{jd_id}/select`, `DELETE /api/profile/jd/{jd_id}`, `GET /api/banks`, `POST /api/banks/mine`, `DELETE /api/banks/mine/{category}/{question_id}`
 - **State machine:** `ResumeRedactionState` (`src/mockery/state_machines.py`) + `createRedactionQueueCoordinator` (`src/mockery/static/state_machines.js`)
 
+For preference edits, span toggles and deletion, send the preview’s `doc_id` and `revision` as query parameters. Mixed and tailored starts with a resume include `resume_doc_id` and `resume_revision` in the body. A 409 requires a fresh preview. Only span toggles can change redaction exceptions.
+
 ## 4. Settings & Add-On Packs (`#settingsModal`)
 - **Primary modules:** `src/mockery/static/app.js`, `src/mockery/static/profile_addons.js`, `src/mockery/routers/addons.py`, `src/mockery/addons.py`, `src/mockery/pyodide_pack.py`
 - **Key landmarks:** `#settingsBtn`, `#practiceSettingsBtn`, provider/model config, feature modules, downloadable packs (Phonon, Kokoro, Rampart, Pyodide Python)
@@ -43,6 +47,8 @@ Shared vocabulary mapping user-facing surfaces to exact DOM landmarks, JS module
 - **Split-studio layout:** `#practiceStudioSlot`, `#practiceSplitHandle` (`PointerEvent` drag resize + persisted width), `[data-conv-collapsed]` attribute on `#practiceWorkspace`
 - **Backend routes (`routers/practice.py`):** `GET /api/practice/sessions`, `GET /api/practice/sessions/{session_id}`, `POST /api/practice/start`, `POST /api/practice/{session_id}/turn`, `POST /api/practice/{session_id}/hint`, `POST /api/practice/{session_id}/next`, `POST /api/practice/{session_id}/workspace`, `POST /api/practice/{session_id}/debrief`, `POST /api/practice/{session_id}/retry`, `GET /api/practice/{session_id}/markdown`
 - **State machines:** `PracticePhase`, `TTSBackendState`, `practice_op`, `practice_mic`, `practice_workspace_save`
+
+Requests that carry workspace edits use `expected_workspace_revision` from the last acknowledged `workspace_revision`. The initial revision is zero. On conflict the editor keeps local edits and `#practiceWorkspaceSaveStatus` offers both versions as a JSON download.
 
 ## 6. System Design Whiteboard (`#practiceStudioSlot` in `system_design` mode)
 - **Primary module:** `src/mockery/static/design_studio.js`
@@ -62,6 +68,10 @@ Shared vocabulary mapping user-facing surfaces to exact DOM landmarks, JS module
 - **Primary modules:** `src/mockery/static/app.js`, `src/mockery/grouper.py`, `src/mockery/diarizer.py`, `src/mockery/vad.py`, `src/mockery/sources.py`
 - **Backend routes:** `WS /ws/session`, `POST /api/sessions/{session_id}/load`, `GET /api/sessions/{session_id}/markdown`
 - **State machines:** `SessionPhase`, `CardProbeState`, `VADTurnState`, `ASRModelState`, `DiarizerEnrollmentState`
+
+The browser requests `WS /ws/session?compact=1` and resolves card utterance IDs locally. It sends `start_capture` with `ack` enabled and waits for `capture_accepted` before streaming. Disconnection releases the microphone and requires a new start. Only the owner can change recording settings during capture.
+
+A failed snapshot activates `#retryLiveSave` and the `retry_save` command. Calibration runs after capture ends. If its evidence changes, `calibration_stale` hides the outdated report from current exports. Previous files lacking an evidence digest are treated as unverified.
 
 ## 10. Global Notifications
 - **Landmark:** `#toastBanner` (`.toast`, anchored at `top: 62px; pointer-events: none` so it never blocks bottom composers or footers)

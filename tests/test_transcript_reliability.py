@@ -102,6 +102,9 @@ def test_echo_timing_and_short_repetitions():
     assert not bleed.is_echo_bleed(3000, 5200, answer.replace(".", "?"))
     bleed.record_candidate_text(6000, 7000, "Lo redujimos al treinta por ciento.")
     assert not bleed.is_echo_bleed(7050, 8000, "¿Treinta por ciento?")
+    bleed.record_candidate_text(8500, 9100, "Мы сократили время вдвое.")
+    assert bleed.is_echo_bleed(8600, 9200, "Мы сократили время вдвое.")
+    assert not bleed.is_echo_bleed(9200, 9950, "Сократили время вдвое?")
 
 
 def test_failed_live_snapshot_reports_unsaved_until_recovery(tmp_path, monkeypatch):
@@ -123,3 +126,22 @@ def test_failed_live_snapshot_reports_unsaved_until_recovery(tmp_path, monkeypat
     store.flush_pending()
     assert not store.status(session.id)["unsaved"]
     assert store.load(session.id) == session
+
+
+def test_audio_finalize_failure_closes_stream_and_reports_loss(tmp_path, monkeypatch):
+    from mockery.server import _session_state_msg, create_app
+
+    rt = create_app(tmp_path, preload_asr=False).state.runtime
+    rt.active_session.config.save_raw_audio = True
+    archive = rt.ensure_archive()
+    archive.append_frame(bytes([3]) + bytes(3200))
+    stream = archive._streams["room"][0]
+
+    def disk_full(st):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(archive, "_sync_header", disk_full)
+    rt.close_archive()
+    assert stream.closed
+    assert not rt.active_session.config.save_raw_audio
+    assert _session_state_msg(rt)["archive_failed"]

@@ -31,6 +31,14 @@ def test_stale_resume_preferences_preserve_new_custom_terms(tmp_path):
         for preview in (old, new):
             assert prefs(preview, keep_location=False).status_code == 409
             assert client.post("/api/practice/start", json={"resume_doc_id": preview["doc_id"], "resume_revision": preview["revision"]}).status_code == 409
+        current = protected.json()["resume"]
+        patch = client.post("/api/profile/resume/redact", params={k: current[k] for k in ("doc_id", "revision")},
+                            json={"keep_location": False, "unredacted_values": ["Project Snowglobe"]})
+        assert patch.status_code == 200
+        assert patch.json()["resume"]["prefs"]["custom_terms"] == ["Project Snowglobe"]
+        assert patch.json()["resume"]["prefs"]["unredacted_values"] == []
+        rt.profiles.refresh_resume_redaction()
+        assert prefs(patch.json()["resume"], custom_terms=[]).status_code == 409
         assert post("redact", old["prefs"]).status_code == 409
         assert client.delete("/api/profile/resume", params={"doc_id": new["doc_id"], "revision": new["revision"]}).status_code == 409
         assert "Project Snowglobe" not in rt.llm.practice_text_filter(rt.profiles.resume_for_llm())
@@ -83,7 +91,13 @@ def test_live_files_have_private_modes(tmp_path):
         store.save(session)
         archive = SessionAudioArchive(folder, session.id)
         archive.append_frame(bytes([3]) + bytes(3200))
-        archive.close()
+        assert archive.close()
+        for path in folder.iterdir():
+            path.chmod(0o644)
+        store.append_utterance_event(session.id, utt)
+        store.save(session)
+        archive.append_frame(bytes([3]) + bytes(3200))
+        assert archive.close()
     finally:
         os.umask(old)
     exposed = {

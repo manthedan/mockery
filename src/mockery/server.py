@@ -225,6 +225,7 @@ class AppRuntime:
         self.active_session = InterviewSession()
         self.audio_router = SessionAudioRouter(self.vad_runtime, mode=self.active_session.config.mode)
         self.audio_archive: SessionAudioArchive | None = None
+        self.archive_failed = False
         self.is_capturing, self.capture_started_epoch_ms, self.session_epoch = False, None, 0
         self.regroup_job = self.calibration_job = AsyncJobState.IDLE
         self.practice_debrief_jobs: dict[str, AsyncJobState] = {}
@@ -305,7 +306,9 @@ class AppRuntime:
 
     def close_archive(self) -> None:
         if self.audio_archive is not None:
-            self.audio_archive.close()
+            if not self.audio_archive.close():
+                self.archive_failed = True
+                self.active_session.config.save_raw_audio = False
             self.audio_archive = None
 
     def switch_session(self, new_session: InterviewSession) -> None:
@@ -316,6 +319,7 @@ class AppRuntime:
             s.clear()
         self.role_orientation_checked.discard(new_session.id)
         self.role_orientation_inflight.discard(new_session.id)
+        self.archive_failed = False
         self.active_session = new_session
         self.diarizer = OnlineTwoSpeakerDiarizer(self.voice_embedder)
         self.grouper.sync_card_kinds(self.active_session)
@@ -382,24 +386,45 @@ class AppRuntime:
                 payload = self._build_addons_ws_payload(pack_id, event)
             await self.broadcast_all(payload)
 
+    def speech_status(self) -> dict[str, Any]:
+        asr, vad = self.asr.status_dict(), self.vad_runtime.status_dict()
+        live = asr["state"] == "ready" and vad["ready"]
+        return {
+            "asr": asr, "vad": vad, "diarizer": self.diarizer.status_dict(),
+            "offline_ready": {
+                "practice_transcription": asr["state"] == "ready", "remote_meet": live,
+                "in_person": live and (not self.active_session.config.auto_diarize or self.voice_embedder.is_ready),
+            },
+        }
+
     def ensure_asr_watcher(self) -> None:
         if self.asr_watcher_task is not None and not self.asr_watcher_task.done():
             return
 
         async def _watch() -> None:
-            while self.asr.state in (ASRModelState.LOADING, ASRModelState.SWITCHING):
+            while self.asr.state in (ASRModelState.LOADING, ASRModelState.SWITCHING) or self.voice_embedder.status_dict()["loading"]:
                 await asyncio.sleep(0.35 if self.asr._download_progress else 0.75)
-                await self.broadcast_all({"type": "asr_status", "asr": self.asr.status_dict()})
-            await self.broadcast_all({"type": "asr_status", "asr": self.asr.status_dict()})
+                await self.broadcast_all({"type": "asr_status", **self.speech_status()})
+            await self.broadcast_all({"type": "asr_status", **self.speech_status()})
 
         with suppress(RuntimeError):
             self.asr_watcher_task = asyncio.create_task(_watch())
 
 
+def _compact_session_frame(payload: dict[str, Any]) -> dict[str, Any]:
+    session = payload["session"].copy()
+    session.pop("warmup_resolved")
+    session["qa_groups"] = [
+        {key: value for key, value in qa.items() if key != "utterances"}
+        for qa in session.pop("qa_groups_resolved")
+    ]
+    return {**payload, "session": session, "compact": True}
+
+
 def _session_state_msg(runtime: AppRuntime, extra: dict[str, Any] | None = None) -> dict[str, Any]:
     return {
-        "type": "session_state", "session": _serialize_session(runtime), "storage": runtime.store.status(runtime.active_session.id), "asr": runtime.asr.status_dict(),
-        "diarizer": runtime.diarizer.status_dict(), "manual_speaker": runtime.audio_router.manual_speaker, **(extra or {}),
+        "type": "session_state", "session": _serialize_session(runtime), "storage": runtime.store.status(runtime.active_session.id),
+        "archive_failed": runtime.archive_failed, **runtime.speech_status(), "manual_speaker": runtime.audio_router.manual_speaker, **(extra or {}),
     }
 
 
@@ -421,15 +446,22 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
                     await runtime.broadcast_all({"type": "storage_status", "storage": current})
                 previous = current
 
+        async def warm_vad() -> None:
+            with suppress(Exception):
+                await asyncio.to_thread(runtime.vad_runtime.ensure_loaded)
+            await runtime.broadcast_all({"type": "asr_status", **runtime.speech_status()})
+
         storage_task = asyncio.create_task(watch_storage())
-        tts_task = None
+        tts_task = vad_task = None
         if preload_asr:
             runtime.asr.start_background_load()
             runtime.voice_embedder.start_background_load()
             tts_task = asyncio.create_task(_warm_tts())
+            vad_task = asyncio.create_task(warm_vad())
         yield
         _cancel_nowait(storage_task)
         _cancel_nowait(tts_task)
+        _cancel_nowait(vad_task)
         _cancel_nowait(runtime.asr_watcher_task)
         if runtime._addons_broadcast_task is not None and not runtime._addons_broadcast_task.done():
             runtime._addons_broadcast_task.cancel()
@@ -503,8 +535,7 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
     async def get_status() -> dict[str, Any]:
         jd, res = runtime.profiles.active_jd(), runtime.profiles.state.resume
         return {
-            "asr": runtime.asr.status_dict(), "vad": runtime.vad_runtime.status_dict(),
-            "tts": runtime.tts.status_dict(), "diarizer": runtime.diarizer.status_dict(),
+            **runtime.speech_status(), "tts": runtime.tts.status_dict(),
             "llm": runtime.llm_config.public_dict(), "addons": runtime.addons.status_dict(),
             "profile_summary": {
                 "has_resume": bool(res and res.raw_text.strip()), "resume_version": runtime.profiles.preview_version(),
@@ -571,7 +602,7 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
         if body.parakeet_model:
             runtime.asr.switch_model(body.parakeet_model)
             runtime.ensure_asr_watcher()
-        await runtime.broadcast_all({"type": "asr_status", "asr": runtime.asr.status_dict()})
+        await runtime.broadcast_all({"type": "asr_status", **runtime.speech_status()})
         return {"ok": True, "llm": runtime.llm_config.public_dict(), "asr": runtime.asr.status_dict()}
 
     @app.get("/api/sessions")
@@ -629,10 +660,13 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
         if not is_trusted_origin(ws.headers.get("origin"), ws.headers.get("host"), allow_same_host_lan=bool(auth_token)):
             return await ws.close(code=1008)
         await ws.accept()
-        partial_inflight: dict[SpeakerRole, bool] = {"interviewer": False, "candidate": False}
+        compact = ws.query_params.get("compact") == "1"
+        partial_inflight: dict[SpeakerRole, str] = {}
+        superseded_drafts: set[str] = set()
+        final_inflight = False
         bg_tasks: set[asyncio.Task[Any]] = set()
         send_lock, triage_lock = asyncio.Lock(), asyncio.Lock()
-        final_seg_queue: asyncio.Queue[tuple[InterviewSession, SessionAudioRouter, OnlineTwoSpeakerDiarizer, SegmentedSpeech] | None] = asyncio.Queue()
+        final_seg_queue: asyncio.Queue[tuple[InterviewSession, SessionAudioRouter, OnlineTwoSpeakerDiarizer, SegmentedSpeech] | None] = asyncio.Queue(maxsize=8)
         pending_triage_ids: list[str] = []
         triage_state: dict[str, Any] = {"timer_task": None, "closed": False, "capture_gen": 0}
         capture_gate = {"closed": False}
@@ -646,6 +680,8 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
         async def send_json(payload: dict[str, Any]) -> None:
             async with send_lock:
                 with suppress(Exception):
+                    if compact and payload.get("type") == "session_state":
+                        payload = _compact_session_frame(payload)
                     await ws.send_text(json.dumps(payload))
 
         runtime.ws_senders.add(send_json)
@@ -671,23 +707,26 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
                 )
 
             if seg.kind == "partial":
-                if partial_inflight[seg.speaker] or runtime.asr.state != ASRModelState.READY or not final_seg_queue.empty():
+                if seg.speaker in partial_inflight or runtime.asr.state != ASRModelState.READY or final_inflight or not final_seg_queue.empty():
                     return
-                partial_inflight[seg.speaker] = True
+                partial_inflight[seg.speaker] = seg.utterance_id
                 try:
                     asr_coro = asyncio.to_thread(runtime.asr.transcribe_pcm_partial, seg.utterance_id, seg.audio)
                     spk, res = (
                         await asyncio.gather(asyncio.to_thread(diarizer.classify_partial, seg.audio, default_speaker=seg.speaker), asr_coro)
                         if (use_diar and runtime.voice_embedder.is_ready) else (seg.speaker, await asr_coro)
                     )
-                    if res.text and runtime.active_session.id == target.id:
+                    if res.text and runtime.active_session is target and seg.utterance_id not in superseded_drafts and not capture_gate["closed"]:
                         await _emit(seg.utterance_id, seg.rev, False, spk, res.text, seg.start_ms, seg.end_ms)
                 except Exception as exc:
                     logger.warning("Partial ASR transcription failed: %s", exc)
                 finally:
-                    partial_inflight[seg.speaker] = False
+                    partial_inflight.pop(seg.speaker, None)
+                    superseded_drafts.discard(seg.utterance_id)
                 return
 
+            if seg.utterance_id in partial_inflight.values():
+                superseded_drafts.add(seg.utterance_id)
             runtime.asr.drop_stream(seg.utterance_id)
             sub_segs: list[Any] = []
             if use_diar:
@@ -698,7 +737,7 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
             emitted = False
             for sub in (sub_segs or [seg]):
                 res = await asyncio.to_thread(runtime.asr.transcribe_pcm, sub.audio)
-                if runtime.active_session.id != target.id:
+                if runtime.active_session is not target:
                     return
                 if not res.text:
                     continue
@@ -854,22 +893,25 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
                     await broadcast_session({"latest_qa_id": latest_qa, "opened_new_qa": True} if latest_qa else None)
 
         async def final_segment_worker() -> None:
+            nonlocal final_inflight
             while True:
                 item = await final_seg_queue.get()
                 try:
                     if item is None:
                         return
+                    final_inflight = True
                     await handle_segmented_speech(*item)
                 except Exception as exc:
                     logger.exception("Final segment transcription failed")
                     await send_json({"type": "error", "message": f"Transcription error (skipped segment): {exc}"})
                 finally:
+                    final_inflight = False
                     final_seg_queue.task_done()
 
         seg_worker_task = asyncio.create_task(final_segment_worker())
         await send_json(_session_state_msg(runtime, {"addons": runtime.addons.status_dict(), "tts": runtime.tts.status_dict()}))
-        await send_json({"type": "asr_status", "asr": runtime.asr.status_dict()})
-        if runtime.asr.state in (ASRModelState.LOADING, ASRModelState.SWITCHING):
+        await send_json({"type": "asr_status", **runtime.speech_status()})
+        if runtime.asr.state in (ASRModelState.LOADING, ASRModelState.SWITCHING) or runtime.voice_embedder.status_dict()["loading"]:
             runtime.ensure_asr_watcher()
 
         try:
@@ -887,7 +929,8 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
                     except OSError:
                         runtime.active_session.config.save_raw_audio = False
                         runtime.close_archive()
-                        await broadcast_session({"archive_failed": True})
+                        runtime.archive_failed = True
+                        await broadcast_session()
                     cur_s, cur_r, cur_d = runtime.active_session, runtime.audio_router, runtime.diarizer
                     for seg in cur_r.ingest_binary_frame(raw_bytes):
                         if seg.kind == "partial":
@@ -1066,20 +1109,21 @@ async def _handle_ws_command(
             if capture_gate is not None and runtime.capturing_sender is not send_json:
                 capture_gate["closed"] = True
             _require_capture_owner(runtime, send_json, action, "Recording is already active in another tab.")
-            _require_allowed_event(runtime, action)
             if not runtime.vad_runtime.is_ready:
+                _require_allowed_event(runtime, action)
                 try:
                     await asyncio.to_thread(runtime.vad_runtime.ensure_loaded)
                 except Exception as exc:
                     if capture_gate is not None:
                         capture_gate["closed"] = True
                     return await send_json({"type": "capture_error", "message": f"Speech detector (Silero VAD) could not load: {exc}"})
+            _require_allowed_event(runtime, action)
             if "config" in cmd:
                 sess = runtime.active_session
                 cfg = SessionConfig.model_validate({**sess.config.model_dump(), **cmd["config"]})
                 sess.config, runtime.audio_router.mode = cfg, cfg.mode
                 runtime.grouper.sync_card_kinds(sess)
-            runtime.begin_capture(enforce_transition=True, owner=send_json)
+            runtime.begin_capture(owner=send_json)
             if open_triage_window:
                 open_triage_window()
             runtime.llm.prewarm_fast_model()
@@ -1117,6 +1161,7 @@ async def _handle_ws_command(
         return await broadcast_session({"session_ended": True} if is_end else None)
 
     if action == "set_manual_speaker":
+        _require_capture_owner(runtime, send_json, action, "Change speakers in the tab recording the interview.")
         if (spk := cmd.get("speaker")) in ("interviewer", "candidate"):
             for seg in runtime.audio_router.set_manual_speaker(spk):
                 await final_seg_queue.put((sess, runtime.audio_router, runtime.diarizer, seg))

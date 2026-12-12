@@ -64,12 +64,17 @@ class SessionAudioArchive:
         st[1], st[2] = st[1] + len(pcm), True
         if time.monotonic() - st[3] >= self.header_sync_interval_s:
             self._sync_header(st)
-    def close(self) -> None:
-        for st in list(self._streams.values()):
-            with contextlib.suppress(Exception):
-                self._sync_header(st)
-                st[0].close()
+    def close(self) -> bool:
+        saved = True
+        for st in self._streams.values():
+            try:
+                with st[0]:
+                    self._sync_header(st)
+            except OSError:
+                logger.exception("Could not finalize audio for session %s", self.session_id)
+                saved = False
         self._streams.clear()
+        return saved
 
 class SessionStore:
     """Crash-safe session persistence: JSONL journal, atomic JSON/Markdown snapshots, and coalesced live saves."""
@@ -197,13 +202,20 @@ class SessionStore:
                     data, recovered = sess.model_dump(), True
         with contextlib.suppress(Exception):
             if data:
+                calibrated = False
+                if data.get("calibration_markdown"):
+                    saved = InterviewSession.model_validate(data)
+                    if saved.journal_offset is not None:
+                        self._replay_journal_into(saved, sid, offset=saved.journal_offset)
+                    calibrated = saved.calibration_current
+                    data = saved.model_dump()
                 cfg, utts = data.get("config") or {}, data.get("utterances") or []
                 span = (max(int(u.get("end_ms", 0)) for u in utts) - min(int(u.get("start_ms", 0)) for u in utts)) if utts else 0
                 return {
                     "id": str(data["id"]), "created_at_iso": str(data.get("created_at_iso", "")),
                     "role_title": str(cfg.get("role_title", "")), "interview_type": str(cfg.get("interview_type", "behavioral")),
                     "mode": str(cfg.get("mode", "remote_meet")), "qa_count": len(data.get("qa_groups") or []),
-                    "duration_seconds": round(max(0.0, span / 1000.0), 1), "has_calibration": bool(data.get("calibration_markdown") and (saved := self.load(sid)) and saved.calibration_current),
+                    "duration_seconds": round(max(0.0, span / 1000.0), 1), "has_calibration": calibrated,
                     **({"recovered": True} if recovered else {}),
                 }
         return None

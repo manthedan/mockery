@@ -141,8 +141,9 @@ def _needs_topic_check(utt: Utterance, kind: str, cand_w: int, prev: Utterance |
     )
 
 
-def _refresh_card_question(session: InterviewSession, owner: QAGroup) -> None:
-    owner.speculative_cache = None
+def _refresh_card_question(session: InterviewSession, owner: QAGroup, *, reset_probes: bool = True) -> None:
+    if reset_probes:
+        owner.speculative_cache = None
     first_i = next((u for u in session.utterances_for_card(owner) if u.speaker == "interviewer"), None)
     owner.main_question = first_i.text if first_i else ""
     if owner.title_source == "lead":
@@ -190,7 +191,7 @@ class QAGrouper:
         cand_spec = stored.final and stored.speaker == "candidate"
         if not is_new and (owner := _owner_card(session, stored.id)) is not None:
             owner.updated_ms = max(owner.updated_ms, stored.end_ms)
-            _refresh_card_question(session, owner)
+            _refresh_card_question(session, owner, reset_probes=False)
             if stored.final and stored.speaker == "interviewer" and stored.id in owner.utterance_ids:
                 if (pos := owner.utterance_ids.index(stored.id)) > 0:
                     umap = session.utterance_map()

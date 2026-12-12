@@ -235,6 +235,7 @@ const isParakeetAsrDownloading = () =>
   Boolean(state.asr?.download_progress) && (state.asr.state === "loading" || state.asr.state === "switching");
 
 function applyFullStatusPoll(st, fallbackAddons = null) {
+  if (st.vad) state.vad = st.vad;
   if (st.asr) { state.asr = st.asr; renderAsrBadge(); }
   if (st.addons || fallbackAddons) applyAddonsLiveUpdate(st.addons || fallbackAddons, st.tts || null, null, {});
   else renderDownloadsTray();
@@ -440,7 +441,7 @@ function connectWS() {
   clearTimeout(state.wsReconnectTimer);
   state.wsReconnectTimer = null;
   if (state.wsState === "reconnecting") setWsState("connecting", "ws_reconnect");
-  const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws/session`);
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws/session?compact=1`);
   ws.binaryType = "arraybuffer";
   state.ws = ws;
 
@@ -498,13 +499,17 @@ function handleServerMessage(msg) {
     else if (!failed && state.saveFailed && state.session?.id === msg.storage.session_id) showToast("Interview saved.");
     state.saveFailed = failed;
   }
-  if (msg.archive_failed) showToast("Audio file write failed. Audio saving is off. Transcription continues.", 8000);
+  if (msg.archive_failed && state.archiveWarning !== msg.session?.id) {
+    state.archiveWarning = msg.session.id;
+    showToast("The audio file may be incomplete. Audio saving was turned off.", 8000);
+  }
   if (msg.type === "capture_accepted") return state.captureRequest?.resolve();
   if (state.captureRequest && (msg.event === "start_capture" || msg.type === "capture_error" || msg.type === "error")) {
     return state.captureRequest.reject(new Error(msg.remediation || msg.message || "Capture rejected."));
   }
-  if (msg.asr) { state.asr = msg.asr; renderAsrBadge(); renderDownloadsTray(); }
   if (msg.diarizer) state.diarizer = msg.diarizer;
+  if (msg.vad) state.vad = msg.vad;
+  if (msg.asr) { state.asr = msg.asr; renderAsrBadge(); renderDownloadsTray(); }
   if (msg.type === "addons_status") return applyAddonsLiveUpdate(msg.addons, msg.tts || null, msg.profile || null, { packId: msg.pack_id || null, event: msg.event || null });
   if (msg.addons) applyAddonsLiveUpdate(msg.addons, msg.tts || null, msg.profile || null, {});
   if (msg.type === "transition_rejected" || msg.type === "error" || msg.type === "capture_error") {
@@ -565,6 +570,12 @@ function handleServerMessage(msg) {
   if (msg.type !== "session_state") return;
   state.optimisticBackup = null;
   const prevSelected = state.selectedQaId, prevSessionId = state.session?.id;
+  if (msg.compact) {
+    const session = msg.session, byId = new Map(session.utterances.map((u) => [u.id, u]));
+    const resolve = (ids) => ids.map((id) => byId.get(id)).filter(Boolean);
+    session.warmup_resolved = resolve(session.warmup_utterance_ids);
+    session.qa_groups_resolved = session.qa_groups.map((qa) => ({ ...qa, utterances: resolve(qa.utterance_ids) }));
+  }
   state.session = msg.session;
   if (msg.calibration_discarded) {
     clearCalibStream();
@@ -961,13 +972,31 @@ function renderAsrBadge() {
   const textEl = el("asrBadgeText");
   if (!badge || !textEl) return;
   const st = state.asr.state;
-  const failed = st === "error" || st === "failed";
-  setHidden(badge, !(st === "loading" || st === "switching" || failed));
+  const live = !practiceStudio?.isHomePracticeMode?.();
+  const needVad = live && !state.vad?.ready;
+  const needSpeakers = live && el("modeSelect").value === "in_person" && state.session?.config?.auto_diarize !== false && !state.diarizer?.ready;
+  const failed = st === "error" || st === "failed" || Boolean(needVad && state.vad?.error || needSpeakers && state.diarizer?.error);
+  setHidden("checkOfflineSpeech", !live || st !== "ready" || needVad || needSpeakers);
+  setHidden(badge, !(st === "loading" || st === "switching" || failed || needVad || needSpeakers));
   badge.classList.toggle("error", failed);
   badge.removeAttribute("title");
   if (st === "loading") textEl.textContent = "Preparing offline speech engine (downloads once on first launch)…";
   else if (st === "switching") textEl.textContent = "Switching speech model…";
-  else if (failed) { textEl.textContent = "The speech model failed to load."; badge.title = state.asr.error || ""; }
+  else if (state.asr.error) textEl.textContent = "The speech model failed to load.";
+  else if (needVad) textEl.textContent = state.vad?.error ? "Speech detection unavailable. Reconnect and restart." : "Preparing speech detection…";
+  else if (needSpeakers) textEl.textContent = state.diarizer?.error ? "Speaker detection unavailable. Use manual labels." : "Preparing speaker detection…";
+}
+
+async function checkOfflineSpeech() {
+  const button = el("checkOfflineSpeech");
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/asr/check?mode=${encodeURIComponent(el("modeSelect").value)}`, { method: "POST" });
+    const data = await response.json();
+    showToast(response.ok ? "Local speech models passed. Microphone access is checked when you start." : data.detail, 5000);
+  } catch {
+    showToast("Speech check interrupted. Try again.", 4000);
+  } finally { button.disabled = false; }
 }
 
 const diarizerEnrolledCount = () =>
@@ -976,6 +1005,7 @@ const isAutoDiarizerActive = () =>
   Boolean(state.session?.config?.auto_diarize ?? true) && Boolean(state.diarizer?.ready ?? state.diarizer?.embedder_ready) && !state.diarizer?.manual_override;
 
 function renderSpeakerToggle() {
+  renderAsrBadge();
   const mode = el("modeSelect").value;
   const inPersonActive = mode === "in_person" && !isSessionCompleted();
   setHidden("speakerToggleBtn", !inPersonActive);
@@ -2195,7 +2225,7 @@ function initEvents() {
     document.body.appendChild(a); a.click(); a.remove();
   };
   for (const [id, fn] of [
-    ["retryLiveSave", () => sendCmd({ type: "retry_save" })],
+    ["checkOfflineSpeech", checkOfflineSpeech], ["retryLiveSave", () => sendCmd({ type: "retry_save" })],
     ["startCaptureBtn", startCapture], ["setupStartBtn", startCapture], ["stopCaptureBtn", () => stopCaptureSession({ flush: true })],
     ["setupSimulateBtn", () => { state.forceWorkspace = state.simulatorOpen = true; setHidden("manualForm", false); el("toggleSimulatorLabel").textContent = "Stop typing turns by hand"; renderWorkspaceMode(); el("manualTextInput").focus(); }],
     ["speakerToggleBtn", () => sendCmd({ type: "set_manual_speaker", speaker: state.manualSpeaker === "interviewer" ? "candidate" : "interviewer" })],
@@ -2376,7 +2406,7 @@ function initEvents() {
     sendCmd({ type: "inject_utterance", speaker, text, start_ms: lastMs + 1000, end_ms: lastMs + 4500 });
     inp.value = ""; el("manualRoleSelect").value = speaker === "interviewer" ? "candidate" : "interviewer";
   };
-  window.addEventListener("beforeunload", (ev) => { if (state.captureState === "streaming" || practiceStudio?.hasUnsavedWork?.()) { ev.preventDefault(); ev.returnValue = ""; } });
+  window.addEventListener("beforeunload", (ev) => { if (state.captureState === "streaming" || state.saveFailed || practiceStudio?.hasUnsavedWork?.()) { ev.preventDefault(); ev.returnValue = ""; } });
   window.addEventListener("keydown", (ev) => {
     if (state.modalState !== "none" && ev.key === "Tab") {
       const root = _modalRootFor(state.modalState), focusables = _focusableIn(root);
@@ -2442,9 +2472,10 @@ profileAddons = createProfileAddonsController({
 practiceStudio = createPracticeStudioController({
   state, el, escapeHtml, showToast, clientMachines, packOps,
   reviewResume: () => profileAddons.openProfileModal(),
+  isResumeUpdating: () => profileAddons.isResumeUpdating(),
   onInstallPack: (packId) => profileAddons?.installPack(packId),
   onPracticeActiveChange: () => renderWorkspaceMode(),
-  onHomeModeChange: () => profileAddons?.syncHomeJdTarget(),
+  onHomeModeChange: () => { profileAddons?.syncHomeJdTarget(); renderAsrBadge(); },
 });
 packOps.subscribe(() => { if (state.modalState === "onboarding" && state.onboardStep === "packs") renderOnboardingPacksStep(); });
 practiceStudio.registerStudioPlugin("system_design", createSystemDesignStudioPlugin({ escapeHtml, showToast, clientMachines }));
