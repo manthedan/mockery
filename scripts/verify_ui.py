@@ -289,11 +289,11 @@ class CDPClient:
         )
 
 
-def start_mockery_server(data_dir: Path, port: int) -> subprocess.Popen[bytes]:
-    proc = subprocess.Popen(
-        [str(Path(sys.executable).parent / "mockery"), "--host", "127.0.0.1", "--port", str(port), "--data-dir", str(data_dir), "--no-browser"],
-        env={**os.environ, "MOCKERY_NO_BROWSER": "1"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
+def start_mockery_server(data_dir: Path, port: int, *, preload_asr: bool = True) -> subprocess.Popen[bytes]:
+    cmd = [str(Path(sys.executable).parent / "mockery"), "--host", "127.0.0.1", "--port", str(port), "--data-dir", str(data_dir), "--no-browser"]
+    if not preload_asr:
+        cmd.append("--no-preload-asr")
+    proc = subprocess.Popen(cmd, env={**os.environ, "MOCKERY_NO_BROWSER": "1"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     deadline = time.time() + 20.0
     while time.time() < deadline:
         try:
@@ -337,13 +337,13 @@ async def _chrome_session() -> AsyncIterator[str]:
 
 
 @contextlib.contextmanager
-def _temp_server(prefix: str, *, seed: bool = False, offline_llm: bool = True) -> Iterator[str]:
+def _temp_server(prefix: str, *, seed: bool = False, offline_llm: bool = True, preload_asr: bool = True) -> Iterator[str]:
     data_dir, srv = Path(tempfile.mkdtemp(prefix=prefix)), None
     try:
         if seed:
             seed_demo_data_dir(data_dir, offline_llm=offline_llm)
         port = find_free_port()
-        srv = start_mockery_server(data_dir, port)
+        srv = start_mockery_server(data_dir, port, preload_asr=preload_asr)
         yield f"http://127.0.0.1:{port}"
     finally:
         if srv:
@@ -428,7 +428,7 @@ async def run_uat(out_dir: Path | None) -> int:
 
     async with _chrome_session() as ws_url:
         # SUITE 1: Cold empty first-run
-        with _temp_server("mockery_uat_empty_") as base_empty:
+        with _temp_server("mockery_uat_empty_", preload_asr=False) as base_empty:
             async with CDPClient(ws_url, out_dir) as cdp:
                 await cdp.set_viewport(1440, 900)
                 await cdp.navigate(base_empty, 1.5)
@@ -451,7 +451,7 @@ async def run_uat(out_dir: Path | None) -> int:
                 record("suite1_zero_js_exceptions", len(cdp.exceptions) == 0, f"exceptions={cdp.exceptions}")
 
         # SUITE 2: Seeded studios + adversarial offline/mic/physics checks
-        with _temp_server("mockery_uat_seeded_", seed=True, offline_llm=True) as base_seeded:
+        with _temp_server("mockery_uat_seeded_", seed=True, offline_llm=True, preload_asr=False) as base_seeded:
             async with CDPClient(ws_url, out_dir) as cdp:
                 await cdp.set_viewport(1440, 900)
                 await cdp.navigate(base_seeded, 1.7)
@@ -610,7 +610,7 @@ async def run_explore(steps: int, seed: int) -> int:
     }
 
     async with _chrome_session() as ws_url:
-        with _temp_server("mockery_explore_", seed=True, offline_llm=True) as base_url:
+        with _temp_server("mockery_explore_", seed=True, offline_llm=True, preload_asr=False) as base_url:
             async with CDPClient(ws_url) as cdp:
                 await cdp.set_viewport(1440, 900)
                 await cdp.navigate(base_url, 1.7)

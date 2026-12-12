@@ -43,6 +43,7 @@ def main() -> None:
     p.add_argument("--data-dir", default="", help="Directory for sessions and .env.local")
     p.add_argument("--lan-token", default=None, help="Auth token for non-loopback --host")
     p.add_argument("--no-browser", action="store_true", help="Do not open the web UI in your browser")
+    p.add_argument("--no-preload-asr", action="store_true", help="Skip background speech model preloading on startup")
     p.add_argument("--dump-machines", action="store_true", help="Print state machine specs as JSON and exit")
     args = p.parse_args()
     if args.dump_machines:
@@ -73,7 +74,10 @@ def main() -> None:
     if not args.no_browser:
         threading.Thread(target=_open_browser_when_ready, kwargs={"probe_url": probe_url, "open_url": url, "stop_event": stop_probe}, name="mockery-browser-open", daemon=True).start()
     try:
-        uvicorn.run(create_app(project_root=root, auth_token=lan_token), host=args.host.strip().strip("[]") or "127.0.0.1", port=port, log_level="info")
+        uvicorn.run(
+            create_app(project_root=root, preload_asr=not args.no_preload_asr, auth_token=lan_token),
+            host=args.host.strip().strip("[]") or "127.0.0.1", port=port, log_level="info",
+        )
     finally:
         stop_probe.set()
 
