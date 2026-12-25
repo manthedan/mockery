@@ -18,7 +18,10 @@ HTTP_ROUTE_METHODS = frozenset({"get", "post", "put", "patch", "delete"})
 
 _HTML_ID_RE = re.compile(r"""\bid\s*=\s*["']([A-Za-z_][A-Za-z0-9_-]*)["']""")
 _JS_ASSIGN_ID_RE = re.compile(r"""\.id\s*=\s*["']([A-Za-z_][A-Za-z0-9_-]*)["']""")
-_JS_GET_BY_ID_RE = re.compile(r"""(?:document\.getElementById|\bel)\(\s*["']([A-Za-z_][A-Za-z0-9_-]*)["']\s*\)""")
+_JS_ID = r"""["']([A-Za-z_][A-Za-z0-9_-]*)["']"""
+_JS_ID_HELPER_RE = re.compile(r"\bconst (\w+) = \(id\w*\b")  # setHidden(id, …), onClick(id, …)
+_JS_ID_LIST_RE = re.compile(r"(\[[^\[\]]*\])\s*\.(?:map\(el\)|forEach\(\(id\))|\b(?:onAll\(|for \(const id of )(\[[^\[\]]*\])")
+_JS_ID_TABLE_RE = re.compile(r"\bfor \(const \[id\b[^\]]*\] of \[")
 _INNERHTML_TPL_RE = re.compile(r"""\.innerHTML\s*=\s*`([^`]*)`""")
 _TPL_EXPR_RE = re.compile(r"""\$\{([^}]+)\}""")
 _SAFE_HTML_HELPERS = ("escapeHtml(", "formatWithNewlines(", "highlightCode(", "dimFillersHtml(", "renderMarkdownSafe(", "render")
@@ -111,20 +114,33 @@ def check_router_slice_isolation() -> list[str]:
     return errors
 
 
+def _js_id_refs(text: str) -> list[tuple[int, str]]:
+    """Offset and name of each literal id that JS looks up: helper arguments, id lists, and the first entry in the rows of `for (const [id, …] of [`."""
+    helpers = "|".join({"getElementById", "el", *_JS_ID_HELPER_RE.findall(text)})
+    refs = [(m.start(1), m[1]) for m in re.finditer(rf"\b(?:{helpers})\(\s*{_JS_ID}", text)]
+    for m in _JS_ID_LIST_RE.finditer(text):
+        refs += [(m.start(m.lastindex) + s.start(1), s[1]) for s in re.finditer(_JS_ID, m[m.lastindex])]
+    for m in _JS_ID_TABLE_RE.finditer(text):
+        depth, pos = 1, m.end()
+        while depth:
+            depth += {"[": 1, "]": -1}.get(text[pos], 0)
+            pos += 1
+            if depth == 2 and text[pos - 1] == "[" and (s := re.compile(_JS_ID).match(text, pos)):
+                refs.append((s.start(1), s[1]))
+    return refs
+
+
 def check_dom_id_integrity() -> list[str]:
-    """DOM001: Verify literal getElementById("...") calls match real IDs in index.html or JS templates."""
+    """DOM001: Verify the DOM ids that JS looks up match real IDs in index.html or JS templates."""
     known_ids = set(_HTML_ID_RE.findall((STATIC_DIR / "index.html").read_text(encoding="utf-8")))
-    js_texts = {f: f.read_text(encoding="utf-8") for f in sorted(STATIC_DIR.glob("*.js"))}
+    js_texts = {f: re.sub(r"(?m)^[ \t]*(?://|\*).*$", "", f.read_text(encoding="utf-8")) for f in sorted(STATIC_DIR.glob("*.js"))}
     for text in js_texts.values():
         known_ids.update(_HTML_ID_RE.findall(text), _JS_ASSIGN_ID_RE.findall(text))
     errors: list[str] = []
     for js_file, text in js_texts.items():
-        rel = js_file.relative_to(ROOT)
-        for lineno, line in enumerate(text.splitlines(), start=1):
-            if not line.strip().startswith(("//", "*")):
-                for m in _JS_GET_BY_ID_RE.finditer(line):
-                    if m.group(1) not in known_ids:
-                        errors.append(_err("DOM001", f"{rel}:{lineno}", f"Unknown DOM id '{m.group(1)}' referenced via getElementById/el().", "Referencing a missing or renamed DOM id silently returns null and breaks UI flows.", f'Add id="{m.group(1)}" in src/mockery/static/index.html (or its template) or remove the stale reference.'))
+        for offset, dom_id in _js_id_refs(text):
+            if dom_id not in known_ids:
+                errors.append(_err("DOM001", f"{js_file.relative_to(ROOT)}:{text.count(chr(10), 0, offset) + 1}", f"Unknown DOM id '{dom_id}'.", "Referencing a missing or renamed DOM id silently returns null and breaks UI flows.", f'Add id="{dom_id}" in src/mockery/static/index.html (or its template) or remove the stale reference.'))
     return errors
 
 
