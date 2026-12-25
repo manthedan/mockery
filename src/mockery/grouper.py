@@ -141,9 +141,7 @@ def _needs_topic_check(utt: Utterance, kind: str, cand_w: int, prev: Utterance |
     )
 
 
-def _refresh_card_question(session: InterviewSession, owner: QAGroup, *, reset_probes: bool = True) -> None:
-    if reset_probes:
-        owner.speculative_cache = None
+def _refresh_card_question(session: InterviewSession, owner: QAGroup) -> None:
     first_i = next((u for u in session.utterances_for_card(owner) if u.speaker == "interviewer"), None)
     owner.main_question = first_i.text if first_i else ""
     if owner.title_source == "lead":
@@ -191,7 +189,7 @@ class QAGrouper:
         cand_spec = stored.final and stored.speaker == "candidate"
         if not is_new and (owner := _owner_card(session, stored.id)) is not None:
             owner.updated_ms = max(owner.updated_ms, stored.end_ms)
-            _refresh_card_question(session, owner, reset_probes=False)
+            _refresh_card_question(session, owner)
             if stored.final and stored.speaker == "interviewer" and stored.id in owner.utterance_ids:
                 if (pos := owner.utterance_ids.index(stored.id)) > 0:
                     umap = session.utterance_map()
@@ -266,7 +264,7 @@ class QAGrouper:
                 len(prev_utts) >= 2 and prev_utts[-1].speaker == "interviewer"
                 and sum(len(u.text.split()) for u in prev_utts[:-1] if u.speaker == "candidate") >= 10
             ):
-                hoisted, prev.speculative_cache = [prev.utterance_ids.pop()], None
+                hoisted = [prev.utterance_ids.pop()]
                 if rem := [umap[uid] for uid in prev.utterance_ids if uid in umap]:
                     prev.updated_ms = max(u.end_ms for u in rem)
         idx = len(session.qa_groups) + 1
@@ -285,7 +283,7 @@ class QAGrouper:
         i, qa = pair
         if (pos := qa.utterance_ids.index(utterance_id)) == 0:
             return None
-        moved, qa.utterance_ids, qa.speculative_cache = qa.utterance_ids[pos:], qa.utterance_ids[:pos], None
+        moved, qa.utterance_ids = qa.utterance_ids[pos:], qa.utterance_ids[:pos]
         if tail := session.utterance_map().get(qa.utterance_ids[-1]):
             qa.updated_ms = tail.end_ms
         return self._insert_card(session, moved, i + 1, new_title or "", "Topic", qa.updated_ms)
@@ -297,7 +295,7 @@ class QAGrouper:
         prev, umap = session.qa_groups[i - 1], session.utterance_map()
         prev.utterance_ids.extend(qa.utterance_ids)
         prev.utterance_ids.sort(key=lambda uid: (umap[uid].start_ms, uid) if uid in umap else (0, uid))
-        prev.speculative_cache, prev.updated_ms = None, max(prev.updated_ms, qa.updated_ms)
+        prev.updated_ms = max(prev.updated_ms, qa.updated_ms)
         _migrate_meta(qa, prev)
         session.qa_groups.pop(i)
         _reindex(session)

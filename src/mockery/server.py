@@ -228,7 +228,7 @@ class AppRuntime:
         self.is_capturing, self.capture_started_epoch_ms, self.session_epoch = False, None, 0
         self.regroup_job = self.calibration_job = AsyncJobState.IDLE
         self.practice_debrief_jobs: dict[str, AsyncJobState] = {}
-        self.warming_card_ids, self.loading_card_ids = set(), set()
+        self.loading_card_ids = set()
         self.role_orientation_checked, self.role_orientation_inflight, self.regrouped_signature = set(), set(), {}
         self.ws_senders, self.capturing_sender = set(), None
         self.asr_watcher_task: asyncio.Task[Any] | None = None
@@ -314,8 +314,7 @@ class AppRuntime:
         self.pause_or_end_capture(mark_ended=False)
         self.session_epoch += 1
         self.regroup_job = self.calibration_job = AsyncJobState.IDLE
-        for s in (self.warming_card_ids, self.loading_card_ids):
-            s.clear()
+        self.loading_card_ids.clear()
         self.role_orientation_checked.discard(new_session.id)
         self.role_orientation_inflight.discard(new_session.id)
         self.archive_failed = False
@@ -783,8 +782,7 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
                         "utterance": utt.model_dump(), "metrics": target_session.compute_metrics().model_dump(),
                     }
                     if (owner_qa := next((q for q in target_session.qa_groups if q.id == decision.qa_id), None)) is not None:
-                        ps = derive_card_probe_state(target_session, owner_qa, warming_ids=runtime.warming_card_ids, loading_ids=runtime.loading_card_ids)
-                        draft_msg.update(probe_state=ps.value, has_speculative_cache=(ps == CardProbeState.READY_CACHED))
+                        draft_msg["probe_state"] = derive_card_probe_state(target_session, owner_qa, loading_ids=runtime.loading_card_ids).value
                     await runtime.broadcast_all(draft_msg)
                 else:
                     await broadcast_session({"latest_qa_id": decision.qa_id, "opened_new_qa": decision.opened_new_qa})
@@ -1239,13 +1237,6 @@ async def _handle_ws_command(
                 machine="card_probe", current_state=CardProbeState.EMPTY.value, event="dive_deeper",
                 allowed_events=allowed, remediation="Wait for at least one utterance in this card before requesting Dive Deeper.",
             )
-        ps = derive_card_probe_state(sess, qa, warming_ids=runtime.warming_card_ids, loading_ids=runtime.loading_card_ids)
-        if not bool(cmd.get("force_refresh", False)) and ps == CardProbeState.READY_CACHED and qa.speculative_cache is not None:
-            result, qa.speculative_cache = qa.speculative_cache, None
-            qa.dive_deeper_history.append(result)
-            runtime.store.save(sess)
-            await runtime.broadcast_all({"type": "dive_deeper_result", "result": result.model_dump(), "cached": True})
-            return await broadcast_session()
         if qa.id in runtime.loading_card_ids:
             return
         job_epoch = runtime.session_epoch
@@ -1257,10 +1248,9 @@ async def _handle_ws_command(
                 res = await runtime.llm.suggest_probes(sess, qa)
                 if not runtime.is_live_session(sess, job_epoch):
                     return
-                qa.speculative_cache = None
                 qa.dive_deeper_history.append(res)
                 runtime.store.save(sess)
-                await runtime.broadcast_all({"type": "dive_deeper_result", "result": res.model_dump(), "cached": False})
+                await runtime.broadcast_all({"type": "dive_deeper_result", "result": res.model_dump()})
             finally:
                 runtime.loading_card_ids.discard(qa.id)
                 if runtime.is_live_session(sess, job_epoch):
@@ -1364,15 +1354,15 @@ def _serialize_session_obj(runtime: AppRuntime, session: InterviewSession) -> di
     data["metrics"] = session.compute_metrics().model_dump()
     utt_by_id = {u["id"]: u for u in data["utterances"]}
     data["warmup_resolved"] = [utt_by_id[uid] for uid in session.warmup_utterance_ids if uid in utt_by_id]
-    warming, loading = (runtime.warming_card_ids, runtime.loading_card_ids) if is_active else (set(), set())
+    loading = runtime.loading_card_ids if is_active else set()
     card_states, resolved = {}, []
     for qa, qa_dict in zip(session.qa_groups, data["qa_groups"]):
-        ps = derive_card_probe_state(session, qa, warming_ids=warming, loading_ids=loading)
+        ps = derive_card_probe_state(session, qa, loading_ids=loading)
         card_states[qa.id] = ps.value
         resolved.append({
             **qa_dict, "badge": f"{qa.badge_prefix()}{qa.index}",
             "utterances": [utt_by_id[uid] for uid in qa.utterance_ids if uid in utt_by_id],
-            "probe_state": ps.value, "has_speculative_cache": ps == CardProbeState.READY_CACHED,
+            "probe_state": ps.value,
         })
     data["qa_groups_resolved"] = resolved
     if is_active:

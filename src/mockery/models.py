@@ -141,7 +141,7 @@ QAGroup = create_model(
     card_kind=(Literal["question", "phase"], "question"), title=(str, ...), main_question=(str, ""),
     title_source=(Literal["lead", "manual", "topic"], "topic"),
     utterance_ids=(list[str], _list_f()), dive_deeper_history=(list[DiveDeeperResponse], _list_f()),
-    speculative_cache=(DiveDeeperResponse | None, None), notes=(str, ""), started_ms=(int, 0), updated_ms=(int, 0),
+    notes=(str, ""), started_ms=(int, 0), updated_ms=(int, 0),
 )
 
 def _tally(utts: list[Utterance]) -> tuple[int, int, int, int, float]:
@@ -209,7 +209,7 @@ class InterviewSession(_SessionBase):
         for qa in self.qa_groups:
             if utt_id in qa.utterance_ids:
                 qa.utterance_ids = [uid for uid in qa.utterance_ids if uid != utt_id]
-                qa.speculative_cache, removed = None, True
+                removed = True
                 if rem := [umap[uid] for uid in qa.utterance_ids if uid in umap]:
                     qa.started_ms, qa.updated_ms = min(u.start_ms for u in rem), max(u.end_ms for u in rem)
                     qa.main_question = next((u.text for u in rem if u.speaker == "interviewer"), "")
@@ -223,8 +223,6 @@ class InterviewSession(_SessionBase):
     ) -> list[Utterance]:
         lookup = self.utterance_map() if umap is None else umap
         return [u for uid in qa.utterance_ids if (u := lookup.get(uid)) is not None and (include_drafts or u.final)]
-    def card_revision_sum(self, qa: QAGroup) -> int:
-        return sum(u.rev for u in self.utterances_for_card(qa, include_drafts=True))
     def warmup_utterances(self, *, umap: dict[str, Utterance] | None = None) -> list[Utterance]:
         lookup = self.utterance_map() if umap is None else umap
         return [lookup[uid] for uid in self.warmup_utterance_ids if uid in lookup]

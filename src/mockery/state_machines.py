@@ -64,9 +64,7 @@ ASRModelState, ASR_MODEL_TRANSITIONS = _fsm("ASRModelState", {
 })
 UtteranceState = _enum("UtteranceState", "draft final suppressed_echo")
 AsyncJobState = _enum("AsyncJobState", "idle running error")
-CardProbeState = _enum(
-    "CardProbeState", "empty idle warming ready_cached stale_cached loading revealed revealed_stale"
-)
+CardProbeState = _enum("CardProbeState", "empty idle loading revealed revealed_stale")
 SessionPhase, SESSION_PHASE_TRANSITIONS = _fsm("SessionPhase", {
     "ready": "capturing awaiting_self_rating rated calibrating",
     "capturing": "ready awaiting_self_rating rated calibrated",
@@ -95,25 +93,16 @@ TTSBackendState = _enum(
 )
 
 
-def derive_card_probe_state(
-    session: InterviewSession, qa: QAGroup, *, warming_ids: set[str], loading_ids: set[str]
-) -> CardProbeState:
+def derive_card_probe_state(session: InterviewSession, qa: QAGroup, *, loading_ids: set[str]) -> CardProbeState:
     if not (utts := session.utterances_for_card(qa, include_drafts=True)):
         return CardProbeState.EMPTY
     if qa.id in loading_ids:
         return CardProbeState.LOADING
-    n, rev = len(utts), sum(u.rev for u in utts)
-
-    def _fresh(r: Any) -> bool:
-        return r.based_on_utt_count == n and (r.based_on_rev_sum <= 0 or r.based_on_rev_sum == rev)
-
-    return _first((
-        (qa.speculative_cache is not None and _fresh(qa.speculative_cache), CardProbeState.READY_CACHED),
-        (qa.id in warming_ids, CardProbeState.WARMING),
-        (qa.speculative_cache is not None, CardProbeState.STALE_CACHED),
-        (bool(qa.dive_deeper_history) and _fresh(qa.dive_deeper_history[-1]), CardProbeState.REVEALED),
-        (bool(qa.dive_deeper_history), CardProbeState.REVEALED_STALE),
-    ), CardProbeState.IDLE)
+    if not qa.dive_deeper_history:
+        return CardProbeState.IDLE
+    r, rev = qa.dive_deeper_history[-1], sum(u.rev for u in utts)
+    fresh = r.based_on_utt_count == len(utts) and (r.based_on_rev_sum <= 0 or r.based_on_rev_sum == rev)
+    return CardProbeState.REVEALED if fresh else CardProbeState.REVEALED_STALE
 
 def derive_session_phase(
     session: InterviewSession, *, is_capturing: bool, calibration_job: AsyncJobState
@@ -347,10 +336,7 @@ def export_machine_specs() -> dict[str, Any]:
             "awaiting_self_rating --> rated : submit_self_rating", "rated --> calibrating : generate_calibration",
             "calibrating --> calibrated : calibration_ready", "calibrated --> capturing : start_capture (resume)",
         )),
-        "card_probe": _spec(
-            CardProbeState, description="Per-card Dive Deeper probe lifecycle distinguishing"
-            " instant fresh cache vs stale cache vs active loading.",
-        ),
+        "card_probe": _spec(CardProbeState, description="Per-card Dive Deeper probe lifecycle."),
         "vad_turn": _spec(VADTurnState, VAD_TURN_TRANSITIONS), "asr_model": _spec(ASRModelState, ASR_MODEL_TRANSITIONS),
         "utterance": _spec(UtteranceState, invariants=[
             "Monotonic revision (`rev >= 1`) per `Utterance.id`.",

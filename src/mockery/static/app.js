@@ -1072,7 +1072,7 @@ function renderMetricsBar() {
 }
 
 const renderCardProbePill = (s) =>
-  s === "ready_cached" ? "follow-ups ready" : s === "warming" || s === "loading" ? "thinking…" : s === "stale_cached" || s === "revealed_stale" ? "new answers" : "";
+  s === "loading" ? "thinking…" : s === "revealed_stale" ? "new answers" : "";
 
 /* ---------------- Transcript Rendering ---------------- */
 
@@ -1363,7 +1363,7 @@ function toggleProbeAsked(key) {
 
 function renderProbesPanel() {
   const qas = state.session?.qa_groups_resolved || [], qa = qas.find((q) => q.id === state.selectedQaId) || qas[qas.length - 1] || null;
-  const [diveBtn, label, stateEl, content] = ["diveDeeperBtn", "selectedQaLabel", "probeReadinessBadge", "probesContent"].map(el);
+  const [diveBtn, label, content] = ["diveDeeperBtn", "selectedQaLabel", "probesContent"].map(el);
   if (qa) state.selectedQaId = qa.id;
   const pState = qa?.probe_state || "idle", history = qa?.dive_deeper_history || [], latest = history[history.length - 1] || null;
   const askedBits = (latest?.probes || []).map((_, i) => (state.askedProbes.has(`${qa.id}:${history.length}:${i}`) ? "1" : "0")).join("");
@@ -1374,36 +1374,25 @@ function renderProbesPanel() {
     diveBtn.disabled = disabled; setHidden(diveBtn, hidden);
     diveBtn.innerHTML = `<span id="diveDeeperLabel">${escapeHtml(text)}</span> <kbd>D</kbd>`;
   };
-  const setState = (text, ready = false) => {
-    stateEl.textContent = text;
-    stateEl.className = `probes-context-state${text ? "" : " hidden"}${ready ? " is-ready" : ""}`;
-  };
   if (!qa) {
-    label.textContent = ""; label.removeAttribute("title"); setState(""); setDiveBtn("Ask now", { disabled: true, hidden: true });
+    label.textContent = ""; label.removeAttribute("title"); setDiveBtn("Ask now", { disabled: true, hidden: true });
     content.innerHTML = `<div class="quiet-state"><p class="quiet-title">Follow-ups will appear here.</p><p>When the candidate gives a real answer, three follow-up questions are written in the background. Press <kbd>D</kbd> to see them — even mid-sentence.</p></div>`;
     return;
   }
   label.textContent = `${qa.badge} · ${qa.title}`; label.title = qa.title;
   if (pState === "loading") {
-    setState(""); setDiveBtn("Thinking…", { disabled: true });
+    setDiveBtn("Thinking…", { disabled: true });
     content.innerHTML = `<p class="probe-thinking"><span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span><span>Thinking of follow-ups…</span></p>`;
     return;
   }
   if (!history.length) {
-    const emptyMap = {
-      ready_cached: ["Three follow-ups are ready.", "Press <kbd>D</kbd> to see them.", `<button type="button" class="btn btn-primary" data-trigger-dive="true">Show follow-ups</button>`],
-      warming: ["Writing follow-ups…", "They are prepared in the background while the candidate talks.", ""],
-      stale_cached: ["The candidate has said more.", "Press <kbd>D</kbd> for follow-ups on the latest answer.", ""],
-      empty: ["Nothing to follow up on yet.", "Follow-ups appear once the candidate has answered.", ""],
-    };
-    const [titleHtml, bodyHtml, actionHtml] = emptyMap[pState] || ["No follow-ups yet.", `Press <kbd>D</kbd> to get three, grounded in what the candidate has said in ${escapeHtml(qa.badge)}.`, ""];
-    setState(""); setDiveBtn("Ask now", { disabled: pState === "empty", hidden: pState === "empty" });
-    content.innerHTML = `<div class="quiet-state"><p class="quiet-title">${titleHtml}</p><p>${bodyHtml}</p>${actionHtml}</div>`;
+    const isEmpty = pState === "empty";
+    const [titleHtml, bodyHtml] = isEmpty ? ["Nothing to follow up on yet.", "Follow-ups appear once the candidate has answered."] : ["No follow-ups yet.", `Press <kbd>D</kbd> to get three, grounded in what the candidate has said in ${escapeHtml(qa.badge)}.`];
+    setDiveBtn("Ask now", { disabled: isEmpty, hidden: isEmpty });
+    content.innerHTML = `<div class="quiet-state"><p class="quiet-title">${titleHtml}</p><p>${bodyHtml}</p></div>`;
     return;
   }
-  const isStale = pState === "revealed_stale" || pState === "stale_cached";
-  setState(pState === "ready_cached" ? "new ones ready" : pState === "warming" ? "writing new ones…" : "", pState === "ready_cached");
-  setDiveBtn(pState === "ready_cached" ? "Show new" : "New angles");
+  setDiveBtn("New angles");
   const probes = (latest.probes || []).map((p, idx) => { const key = `${qa.id}:${history.length}:${idx}`; return { p, num: idx + 1, key, isAsked: state.askedProbes.has(key) }; });
   const rowsHtml = [...probes.filter((r) => !r.isAsked), ...probes.filter((r) => r.isAsked)].map(({ p, num, key, isAsked }) => {
     const hk = num <= 9 ? ` or press ${num}` : "";
@@ -1413,7 +1402,7 @@ function renderProbesPanel() {
   }).join("");
   const keysHtml = probes.slice(0, 9).map((r) => `<kbd>${r.num}</kbd>`).join(" ");
   const hintHtml = probes.length && probes.every((r) => r.isAsked) ? `All asked. ${keysHtml} bring one back.` : `${keysHtml} mark as asked`;
-  const staleHtml = isStale ? `<p class="probe-stale">The candidate has said more since these were written.</p>` : "";
+  const staleHtml = pState === "revealed_stale" ? `<p class="probe-stale">The candidate has said more since these were written.</p>` : "";
   const footHtml = probes.length ? `<p class="probe-hint">${hintHtml}</p>` : "";
   content.innerHTML = `<p class="probe-read">${escapeHtml(latest.quick_read)}</p>${staleHtml}<ol class="probe-list" title="Written by ${escapeHtml(latest.model_used || "the default model")}">${rowsHtml}</ol>${footHtml}`;
 }
@@ -2303,12 +2292,9 @@ function initEvents() {
   el("phaseNavStrip").onclick = (ev) => { const b = ev.target.closest("[data-jump-qa]"); if (b) selectAndJumpToQa(b.getAttribute("data-jump-qa")); };
   el("qaList").addEventListener("scroll", updateJumpToBottomVisibility, { passive: true });
   onClick("diveDeeperBtn", () => {
-    if (!state.selectedQaId) return;
-    const qa = (state.session?.qa_groups_resolved || []).find((q) => q.id === state.selectedQaId);
-    sendCmd({ type: "dive_deeper", qa_id: state.selectedQaId, force_refresh: Boolean(qa?.dive_deeper_history?.length) });
+    if (state.selectedQaId) sendCmd({ type: "dive_deeper", qa_id: state.selectedQaId });
   });
   el("probesContent").onclick = async (ev) => {
-    if (ev.target.closest("[data-trigger-dive]")) { if (state.selectedQaId) sendCmd({ type: "dive_deeper", qa_id: state.selectedQaId, force_refresh: false }); return; }
     const copyBtn = ev.target.closest("[data-probe-copy]"), probe = ev.target.closest("[data-probe-asked]");
     if (copyBtn) {
       try { await navigator.clipboard.writeText(copyBtn.getAttribute("data-probe-copy") || ""); copyBtn.classList.add("is-copied"); copyBtn.innerHTML = ICON_CHECK; setTimeout(() => { copyBtn.classList.remove("is-copied"); copyBtn.innerHTML = ICON_COPY; }, 1200); }
@@ -2433,7 +2419,7 @@ function initEvents() {
     if ((ev.key === "d" || ev.key === "D") && !ev.repeat) {
       ev.preventDefault();
       const qa = (state.session?.qa_groups_resolved || []).find((q) => q.id === state.selectedQaId);
-      if (qa && qa.probe_state !== "empty" && qa.probe_state !== "loading" && allowedEventsSet().has("dive_deeper")) sendCmd({ type: "dive_deeper", qa_id: state.selectedQaId, force_refresh: false });
+      if (qa && qa.probe_state !== "empty" && qa.probe_state !== "loading" && allowedEventsSet().has("dive_deeper")) sendCmd({ type: "dive_deeper", qa_id: state.selectedQaId });
     } else if (/^[1-9]$/.test(ev.key) && state.rightTab === "probes") {
       const key = probeKeyForNumber(ev.key); if (key) { ev.preventDefault(); toggleProbeAsked(key); }
     } else if ((ev.key === "n" || ev.key === "N") && !ev.repeat) {

@@ -938,13 +938,9 @@ kbd {
   letter-spacing: -0.008em;
   line-height: 1.3;
 }
-.quiet-state .btn { margin-top: 16px; }
 .copilot-body { overflow-y: auto; padding: 18px calc(var(--pad-x) + 4px) 56px; }
 .copilot-body > * { width: 100%; max-width: 660px; }
 .probes-context { min-height: 26px; }
-.probes-context-state { white-space: nowrap; }
-.probes-context-state::before { content: "·"; margin-right: 8px; color: var(--ink-4); }
-.probes-context-state.is-ready { color: var(--ink); }
 .probes-context .btn { margin-left: auto; margin-right: -8px; flex-shrink: 0; }
 #probesContent { flex: 1; display: flex; flex-direction: column; }
 .probe-read { margin: 10px 0 6px; font-size: 13.5px; line-height: 1.55; }

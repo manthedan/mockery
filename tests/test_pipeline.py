@@ -132,15 +132,8 @@ def _probe_resp(qa_id: str, quick_read: str = "Read", angle: str = "Scope", q: s
     return DiveDeeperResponse(qa_id=qa_id, quick_read=quick_read, probes=[ProbeSuggestion(angle=angle, question=q, why=why)], **kw)
 
 
-def _cache_probe(session: InterviewSession, qa: Any, quick_read: str = "Initial") -> None:
-    qa.speculative_cache = _probe_resp(
-        qa.id, quick_read, "A", "Q?", "W",
-        based_on_utt_count=len(qa.utterance_ids), based_on_rev_sum=session.card_revision_sum(qa),
-    )
-
-
 def _probe_state(session: InterviewSession, qa: Any) -> CardProbeState:
-    return derive_card_probe_state(session, qa, warming_ids=set(), loading_ids=set())
+    return derive_card_probe_state(session, qa, loading_ids=set())
 
 
 def _sm(msg: dict[str, Any]) -> dict[str, Any]:
@@ -380,15 +373,15 @@ def test_explicit_state_machines_ux_dx_ax(tmp_path: Path) -> None:
         s_rated = s.cmd("submit_self_rating", rating={"hire_signal": "strong_hire", "perceived_level": "L6"})
         assert _sm(s_rated)["phase"] == "rated" and s_rated["session"]["state_machines"]["invariants_ok"] is True
 
-    # 4-5. CardProbeState READY_CACHED -> STALE_CACHED & dangling-reference invariant check
+    # 4-5. CardProbeState REVEALED -> REVEALED_STALE & dangling-reference invariant check
     sess = app.state.runtime.active_session
     qa = sess.qa_groups[0]
-    qa.speculative_cache = _probe_resp(qa.id, "Fresh", based_on_utt_count=1)
-    assert _probe_state(sess, qa) == CardProbeState.READY_CACHED
+    qa.dive_deeper_history = [_probe_resp(qa.id, "Fresh", based_on_utt_count=1)]
+    assert _probe_state(sess, qa) == CardProbeState.REVEALED
     app.state.runtime.grouper.ingest_utterance(
         sess, speaker="candidate", text="We replaced six scattered boolean flags with a single explicit state enum.", start_ms=5000, end_ms=9000,
     )
-    assert _probe_state(sess, qa) == CardProbeState.STALE_CACHED and validate_session_invariants(sess) == []
+    assert _probe_state(sess, qa) == CardProbeState.REVEALED_STALE and validate_session_invariants(sess) == []
     qa.utterance_ids.append("utt_nonexistent")
     assert any("Dangling utterance reference" in v for v in validate_session_invariants(sess))
 
@@ -425,7 +418,7 @@ def test_audit_correctness_regressions(tmp_path: Path, monkeypatch: pytest.Monke
     assert "describing a complex technical problem" in t_title.lower() or "ask you about describing" in t_title.lower()
     assert not t_title.lower().startswith("cool")
 
-    # 1. Warmup draft->final stays warmup; chronological order; rev-aware probe cache; split/merge invalidation
+    # 1. Warmup draft->final stays warmup; chronological order; rev-aware probe freshness; split/merge
     session, grouper, ingest = _new_session()
     assert ingest("interviewer", "Can you hear me", 0, 1000, utt_id="u_warm", rev=1, final=False).qa_id is None
     assert session.warmup_utterance_ids == ["u_warm"]
@@ -438,17 +431,17 @@ def test_audit_correctness_regressions(tmp_path: Path, monkeypatch: pytest.Monke
     qa1 = session.qa_groups[0]
     assert qa1.utterance_ids == ["u_q1", "u_c1", "u_c2"]
 
-    _cache_probe(session, qa1, "Initial")
-    assert _probe_state(session, qa1) == CardProbeState.READY_CACHED
+    qa1.dive_deeper_history = [_probe_resp(qa1.id, "Initial", based_on_utt_count=3, based_on_rev_sum=3)]
+    assert _probe_state(session, qa1) == CardProbeState.REVEALED
     ingest("candidate", "We had a goroutine leak in our Go worker pool caused by unclosed channels.", 12000, 17000, utt_id="u_c2", rev=2, final=True)
-    assert _probe_state(session, qa1) == CardProbeState.STALE_CACHED
+    assert _probe_state(session, qa1) == CardProbeState.REVEALED_STALE
+    qa1.dive_deeper_history = []
 
     qa2 = grouper.split_utterance_to_new_card(session, qa1.id, "u_c2")
-    assert qa2 is not None and qa1.speculative_cache is None
+    assert qa2 is not None
     qa2.dive_deeper_history.append(_probe_resp(qa2.id, "From Q2", "B", "Q2?", "W2"))
-    _cache_probe(session, qa1, "Temp")
     merged = grouper.merge_with_previous(session, qa2.id)
-    assert merged is not None and merged.speculative_cache is None
+    assert merged is not None
     assert len(merged.dive_deeper_history) == 1 and merged.dive_deeper_history[0].qa_id == merged.id
 
     # 2. _extract_json_object strips <think> blocks with braces
