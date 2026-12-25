@@ -83,10 +83,6 @@ class WeSpeakerEmbedder:
     def is_ready(self) -> bool:
         return self._session is not None
 
-    @property
-    def error(self) -> str | None:
-        return self._error
-
     def start_background_load(self) -> None:
         if self._session is not None or self._loading:
             return
@@ -307,11 +303,7 @@ class OnlineTwoSpeakerDiarizer:
             if len(arr) - (starts[-1] + win_n) > int(0.45 * SAMPLE_RATE):
                 starts.append(len(arr) - win_n)
             win_active = [_active_speech_sec(arr[st : st + win_n]) for st in starts]
-            win_embs = (
-                self.embedder.embed_sliding_windows(arr, starts, win_n)
-                if hasattr(self.embedder, "embed_sliding_windows")
-                else self.embedder.embed_batch([arr[st : st + win_n] for st in starts])
-            )
+            win_embs = self.embedder.embed_sliding_windows(arr, starts, win_n)
         with self._lock:
             if not self._voiced_samples and all(v is None for v in self._centroids.values()):
                 self._first_speaker = default_speaker

@@ -287,17 +287,12 @@ class DetectedSpan:
     end: int
     label: str
     source: str
-    original: str = ""
-    placeholder: str = ""
-    active: bool = True
-    span_id: str = ""
 
 @dataclass
 class RedactionResult:
     redacted_text: str
     spans: list[dict[str, Any]] = field(default_factory=list)
     engine: str = "rules_only"
-    rampart_installed: bool = False
     entity_counts: dict[str, int] = field(default_factory=dict)
     redacted_count: int = 0
     total_detected: int = 0
@@ -597,7 +592,7 @@ class RampartRedactor:
     ) -> RedactionResult:
         downloaded = self.is_downloaded()
         if not text:
-            return RedactionResult("", engine="rampart+rules" if downloaded else "rules_only", rampart_installed=downloaded)
+            return RedactionResult("", engine="rampart+rules" if downloaded else "rules_only")
         rampart_spans, used_rampart = [], False
         if use_rampart and downloaded:
             try:
@@ -657,6 +652,5 @@ class RampartRedactor:
             })
         return RedactionResult(
             redacted_text="".join([*out_parts, text[cursor:]]), spans=serialized,
-            engine="rampart+rules" if used_rampart else "rules_only", rampart_installed=downloaded,
-            entity_counts=entity_counts, redacted_count=redacted_count, total_detected=len(serialized),
+            engine="rampart+rules" if used_rampart else "rules_only", entity_counts=entity_counts, redacted_count=redacted_count, total_detected=len(serialized),
         )

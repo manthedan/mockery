@@ -87,7 +87,7 @@ class CandidateProfileStore:
         if doc_id != self._active_doc_token or revision != (self._resume_revision if self._state.resume else None):
             raise StaleResumeDocumentError("Resume changed. Review the latest redaction preview and try again.")
 
-    def resume_for_llm(self, *, is_local_llm: bool = False, preview: tuple[str | None, int | None] | None = None) -> str:
+    def resume_for_llm(self, *, preview: tuple[str | None, int | None] | None = None) -> str:
         with self._lock:
             if preview is not None:
                 self._check_preview(*preview)

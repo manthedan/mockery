@@ -65,7 +65,6 @@ from .vad import SileroVADRuntime
 logger = logging.getLogger("mockery")
 PACKAGE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = PACKAGE_DIR / "static"
-ALLOWED_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]", "testserver"}
 MAX_RESUME_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_ASR_AUDIO_BYTES = 4 * 1024 * 1024
 MAX_ASR_DURATION_SECONDS = 120
@@ -229,7 +228,7 @@ class AppRuntime:
         self.is_capturing, self.capture_started_epoch_ms, self.session_epoch = False, None, 0
         self.regroup_job = self.calibration_job = AsyncJobState.IDLE
         self.practice_debrief_jobs: dict[str, AsyncJobState] = {}
-        self.warming_card_ids, self.loading_card_ids, self.card_probe_gen = set(), set(), {}
+        self.warming_card_ids, self.loading_card_ids = set(), set()
         self.role_orientation_checked, self.role_orientation_inflight, self.regrouped_signature = set(), set(), {}
         self.ws_senders, self.capturing_sender = set(), None
         self.asr_watcher_task: asyncio.Task[Any] | None = None
@@ -315,7 +314,7 @@ class AppRuntime:
         self.pause_or_end_capture(mark_ended=False)
         self.session_epoch += 1
         self.regroup_job = self.calibration_job = AsyncJobState.IDLE
-        for s in (self.warming_card_ids, self.loading_card_ids, self.card_probe_gen):
+        for s in (self.warming_card_ids, self.loading_card_ids):
             s.clear()
         self.role_orientation_checked.discard(new_session.id)
         self.role_orientation_inflight.discard(new_session.id)
@@ -596,7 +595,7 @@ def create_app(project_root: Path | None = None, preload_asr: bool = True, auth_
             calibration_model=body.calibration_model, api_key=body.api_key, parakeet_model=body.parakeet_model,
         )
         try:
-            await runtime.llm.invalidate_warm_spare()
+            await runtime.llm.close_all_workers()
         except Exception as exc:
             logger.debug("Warm CLI spare cleanup on settings update ignored: %s", exc)
         if body.parakeet_model:
@@ -1243,7 +1242,6 @@ async def _handle_ws_command(
         ps = derive_card_probe_state(sess, qa, warming_ids=runtime.warming_card_ids, loading_ids=runtime.loading_card_ids)
         if not bool(cmd.get("force_refresh", False)) and ps == CardProbeState.READY_CACHED and qa.speculative_cache is not None:
             result, qa.speculative_cache = qa.speculative_cache, None
-            runtime.card_probe_gen[qa.id] = runtime.card_probe_gen.get(qa.id, 0) + 1
             qa.dive_deeper_history.append(result)
             runtime.store.save(sess)
             await runtime.broadcast_all({"type": "dive_deeper_result", "result": result.model_dump(), "cached": True})
@@ -1251,7 +1249,6 @@ async def _handle_ws_command(
         if qa.id in runtime.loading_card_ids:
             return
         job_epoch = runtime.session_epoch
-        runtime.card_probe_gen[qa.id] = runtime.card_probe_gen.get(qa.id, 0) + 1
         runtime.loading_card_ids.add(qa.id)
         await runtime.broadcast_all({"type": "dive_deeper_loading", "qa_id": qa.id})
 

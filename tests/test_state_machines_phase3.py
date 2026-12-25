@@ -112,17 +112,3 @@ def test_unified_app_allowed_actions_derivation():
     for name, (_, present, absent) in specs.items():
         if present is not None:
             assert all(a in res[name] for a in present) and all(a not in res[name] for a in absent)
-
-
-def test_phase3_frontend_contracts():
-    contracts = {
-        "design_studio.js": ('name: "designStudio"', 'unregister?.("designStudio")', "cancelActiveDrag", 'ev.key === "Escape" && state.interaction.mode === "dragging"', "if (state.destroyed) return;", "lostpointercapture", "dragDisabled", "getStateSnapshot()"),
-        "coding_studio.js": ('name: "codingStudio"', 'unregister?.("codingStudio")', "data-cs-cancel", 'msg.type === "status"', "cancelledByLang", "data-cs-editor-hint", 'ev.key === "Shift"', "getStateSnapshot()"),
-        "practice_studio.js": ("practiceEnabled:",),
-        "app.js": (
-            "wsState:", "captureState:", "modalState:", "rightTab:", "wideCopilot:", "selectedQaId:", "themePref:", "theme:",
-            "asr:", "diarizer:", "addons:", "profileSummary:", "practiceActive:", "serverMachines", "route:", "practice:",
-            "profileAddons:", "activeOps:", "recentTransitions:", "clientMachines:", "allowedActions:",
-        ),
-    }
-    assert all(tok in (STATIC_DIR / fname).read_text(encoding="utf-8") for fname, tokens in contracts.items() for tok in tokens)

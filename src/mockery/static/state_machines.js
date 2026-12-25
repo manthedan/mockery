@@ -22,7 +22,6 @@ export function createMachineRegistry({ maxTransitions = 40 } = {}) {
     },
     beginOp: (opId, meta = {}) => activeOps.set(opId, { id: opId, startedAt: Date.now(), ...meta }),
     endOp: (opId) => activeOps.delete(opId),
-    hasOp: (opId) => activeOps.has(opId),
     listOps,
     getRecentTransitions,
     snapshot() {
@@ -35,7 +34,6 @@ export function createMachineRegistry({ maxTransitions = 40 } = {}) {
 
 export function createMachine({ name, initial, transitions, onTransition = null, registry = null, strict = false }) {
   let current = initial;
-  const listeners = new Set(typeof onTransition === "function" ? [onTransition] : []);
   const normalized = Object.fromEntries(
     Object.entries(transitions || {}).map(([k, v]) => [k, v instanceof Set ? v : new Set(v || [])])
   );
@@ -44,10 +42,8 @@ export function createMachine({ name, initial, transitions, onTransition = null,
     const prev = current;
     current = next;
     registry?.recordTransition({ machine: name, from: prev, to: next, event, reason });
-    for (const fn of listeners) {
-      try { fn(next, prev, { event, reason }); }
-      catch (err) { console?.error?.(`[${name}] ${kind} listener error:`, err); }
-    }
+    try { onTransition?.(next, prev, { event, reason }); }
+    catch (err) { console?.error?.(`[${name}] ${kind} listener error:`, err); }
     return true;
   }
 
@@ -55,7 +51,6 @@ export function createMachine({ name, initial, transitions, onTransition = null,
     name,
     get state() { return current; },
     allowedNext: () => Array.from(normalized[current] || []),
-    can: (next) => next === current || Boolean(normalized[current]?.has(next)),
     transition(next, { event = null, reason = null } = {}) {
       if (next === current) return false;
       if (!normalized[current]?.has(next)) {
@@ -68,10 +63,6 @@ export function createMachine({ name, initial, transitions, onTransition = null,
     },
     reset: (target = initial, { event = "reset", reason = null } = {}) =>
       target === current ? false : commit(target, event, reason, "Reset"),
-    subscribe(fn) {
-      if (typeof fn === "function") listeners.add(fn);
-      return () => listeners.delete(fn);
-    },
   };
   registry?.register(machine);
   return machine;

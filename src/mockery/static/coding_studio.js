@@ -175,11 +175,7 @@ export function summarizeTestOutput({ stdout = "", error = "" } = {}) {
     else if (!errHeadSeen) { errHeadSeen = true; pushLine(l, true); }
     else rows.push({ tone: "detail", text: l.trim() });
   }
-  return {
-    rows, rawTrace: trace.join("\n"),
-    passCount: rows.filter((r) => r.tone === "pass" && !r.summary).length,
-    failCount: rows.filter((r) => r.tone === "fail").length,
-  };
+  return { rows, rawTrace: trace.join("\n") };
 }
 
 const shortRunId = () => `run_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;

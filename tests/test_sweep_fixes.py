@@ -126,7 +126,6 @@ def test_phonon_stream_startup_cancel_releases_lock(tmp_path: Path) -> None:
             for _ in range(12):
                 yield np.zeros(1200, dtype=np.float32)
     tts._phonon = _FakePhonon()
-    tts._phonon_installed_override = True  # type: ignore[attr-defined]
     tts.is_phonon_installed = tts.is_phonon_available = lambda: True  # type: ignore[method-assign]
     async def _run() -> None:
         task = asyncio.create_task(tts._try_phonon_stream("Synthetic test speech.", voice="default"))

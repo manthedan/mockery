@@ -20,7 +20,6 @@ from .rubrics import CARL, CODING, GENERAL, SIGNAL_SLOTS, STAR, SYSTEM_DESIGN, A
 PracticeInterviewType = Literal["behavioral", "system_design", "coding", "general"]
 PracticeQuestionSource = Literal["bank_only", "resume_jd_tailored", "mixed"]
 PracticePhase = Literal["active", "awaiting_debrief", "debriefing", "completed"]
-CarlStatus = Literal["strong", "partial", "missing"]
 MAX_CACHED_PRACTICE_SESSIONS, MIN_PRAISE_WORDS = 32, 3
 _LevelStr = Annotated[str, BeforeValidator(lambda v: normalize_level(v) or DEFAULT_LEVEL)]
 

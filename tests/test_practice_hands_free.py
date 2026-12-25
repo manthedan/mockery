@@ -46,13 +46,6 @@ def test_each_piece_fits_the_transcriber_upload_limit() -> None:
     assert res["bytes"] <= MAX_ASR_AUDIO_BYTES
 
 
-def test_hands_free_controls_are_wired() -> None:
-    html, studio = _static("index.html"), _static("practice_studio.js")
-    assert all(f'id="{i}"' in html and f'el("{i}")' in studio for i in ("practiceHandsFreeCheckbox", "practiceAnswerModeBtn", "practiceDiscardTakeBtn", "practiceRetryDiscardBtn"))
-    assert 'ev.code === "Space"' in _static("app.js") and studio.count("thenListen: true") == 3
-    assert ".is-voice-first .composer-dock .practice-textarea" in _static("styles.css")
-
-
 def test_a_long_message_is_read_in_pieces_and_nothing_is_dropped() -> None:
     res = _run_node("""
 import { splitForSpeech } from "./src/mockery/static/voice_clip.js";

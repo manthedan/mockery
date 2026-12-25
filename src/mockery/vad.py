@@ -40,10 +40,6 @@ class SileroVADRuntime:
     def is_ready(self) -> bool:
         return self._session is not None
 
-    @property
-    def error_message(self) -> str | None:
-        return self._error
-
     def status_dict(self) -> dict[str, object]:
         return {"ready": self._session is not None, "error": self._error}
 

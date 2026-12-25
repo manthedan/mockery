@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from collections import deque
 from dataclasses import dataclass
-from typing import Literal, Protocol
+from typing import Literal
 
 import numpy as np
 
@@ -23,21 +23,6 @@ class SegmentedSpeech:
     audio: np.ndarray
     start_ms: int
     end_ms: int
-
-
-class SpeakerDiarizer(Protocol):
-    def identify_speaker(self, audio: np.ndarray, start_ms: int, end_ms: int) -> SpeakerRole: ...
-
-
-class ToggleSpeakerDiarizer:
-    def __init__(self, initial_speaker: SpeakerRole = "interviewer") -> None:
-        self.active_speaker: SpeakerRole = initial_speaker
-
-    def set_speaker(self, speaker: SpeakerRole) -> None:
-        self.active_speaker = speaker
-
-    def identify_speaker(self, audio: np.ndarray, start_ms: int, end_ms: int) -> SpeakerRole:
-        return self.active_speaker
 
 
 class CrossChannelBleedFilter:
@@ -67,26 +52,19 @@ class CrossChannelBleedFilter:
 
 
 class SessionAudioRouter:
-    def __init__(
-        self, vad_runtime: SileroVADRuntime, mode: CaptureMode = "remote_meet",
-        diarizer: SpeakerDiarizer | None = None, initial_offset_ms: int = 0,
-    ) -> None:
-        self.mode, self._toggle_diarizer, self.bleed_filter = mode, ToggleSpeakerDiarizer(), CrossChannelBleedFilter()
-        self._diarizer: SpeakerDiarizer = diarizer or self._toggle_diarizer
+    def __init__(self, vad_runtime: SileroVADRuntime, mode: CaptureMode = "remote_meet", initial_offset_ms: int = 0) -> None:
+        self.mode, self.bleed_filter = mode, CrossChannelBleedFilter()
+        self.manual_speaker: SpeakerRole = "interviewer"
         specs = ((CHANNEL_INTERVIEWER, "interviewer"), (CHANNEL_CANDIDATE, "candidate"), (CHANNEL_ROOM_MIC, None))
         self._channels: dict[int, tuple[ChannelVADSegmenter, SpeakerRole | None]] = {
             ch: (ChannelVADSegmenter(vad_runtime, initial_offset_ms=initial_offset_ms), role) for ch, role in specs
         }
 
     def set_manual_speaker(self, speaker: SpeakerRole) -> list[SegmentedSpeech]:
-        prev = self._toggle_diarizer.active_speaker
+        prev = self.manual_speaker
         ev = self._channels[CHANNEL_ROOM_MIC][0].flush() if speaker != prev else None
-        self._toggle_diarizer.set_speaker(speaker)
+        self.manual_speaker = speaker
         return self._route([ev], prev, "final") if ev is not None else []
-
-    @property
-    def manual_speaker(self) -> SpeakerRole:
-        return self._toggle_diarizer.active_speaker
 
     def _route(
         self, events: list[VADEvent], role: SpeakerRole | None, kind: Literal["partial", "final"] | None = None
@@ -94,7 +72,7 @@ class SessionAudioRouter:
         return [
             SegmentedSpeech(
                 e.utterance_id, e.rev, kind or e.kind,
-                role or self._diarizer.identify_speaker(e.audio, e.start_ms, e.end_ms), e.audio, e.start_ms, e.end_ms,
+                role or self.manual_speaker, e.audio, e.start_ms, e.end_ms,
             )
             for e in events
         ]

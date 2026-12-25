@@ -7,8 +7,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from mockery.llm import _extract_json_object, _head_tail_excerpt
-from mockery.practice_conversation import format_bounded_list, practice_max_followups
+from mockery.llm import _extract_json_object
+from mockery.practice_conversation import bounded_head_tail, format_bounded_list, practice_max_followups
 from mockery.prompts import (
     practice_debrief_rubric_args, practice_hint_behavioral_nudge, practice_reply_rubric_args,
     practice_signal_schema, practice_tone_instruction, probe_guidance_for, render_prompt,
@@ -274,7 +274,7 @@ def build_triage_user_prompt(example: dict[str, Any]) -> str:
 def _format_ws(ws: Any, specs: tuple[tuple[str, str, int, bool, str], ...]) -> str:
     if not isinstance(ws, dict):
         return ""
-    return "".join(f"\n{hdr.format(language=ws.get('language', 'code'))}\n{_head_tail_excerpt(str(val).strip(), lim) if ht else str(val)[:lim]}{tail}" for key, hdr, lim, ht, tail in specs if (val := ws.get(key)))
+    return "".join(f"\n{hdr.format(language=ws.get('language', 'code'))}\n{bounded_head_tail(str(val).strip(), lim) if ht else str(val)[:lim]}{tail}" for key, hdr, lim, ht, tail in specs if (val := ws.get(key)))
 
 
 def _fmt_turns(turns: list[dict[str, Any]], *, limit: int | None = None, qid: str | None = None) -> str:
@@ -345,7 +345,7 @@ def build_practice_hint_user_prompt(example: dict[str, Any]) -> str:
 def build_practice_debrief_user_prompt(example: dict[str, Any]) -> str:
     questions, turns, company = list(example.get("questions") or []), list(example.get("turns") or []), str(example.get("company") or "").strip()
     per_q = max(1200, 10_000 // max(1, len(questions)))
-    sections = [f"### [{qid}] {q.get('title', 'Question')}\n{_head_tail_excerpt(_fmt_turns(turns, qid=qid), per_q)}" for q in questions for qid in (str(q.get("id") or ""),)]
+    sections = [f"### [{qid}] {q.get('title', 'Question')}\n{bounded_head_tail(_fmt_turns(turns, qid=qid), per_q)}" for q in questions for qid in (str(q.get("id") or ""),)]
     ws_block = _format_ws(example.get("workspace_context"), (
         ("diagram_summary", "FINAL DIAGRAM:", 2000, False, "\n"), ("design_notes", "FINAL DESIGN NOTES (API / SCHEMA / MATH):", 2500, True, "\n"),
         ("code", "FINAL CODE:", 2500, False, "\n"), ("test_output", "TEST RESULTS:", 1000, False, "\n"),

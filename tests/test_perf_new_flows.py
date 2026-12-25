@@ -16,23 +16,22 @@ import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from mockery import server as server_mod
 from mockery.addons import _hf_repo_cached, _invalidate_hf_repo_cache
 from mockery.banks import QuestionBankStore
 from mockery.grouper import QAGrouper
 from mockery.llm import (
     _MAX_CLI_SESSION_WORKERS, AGY_DENY_ALL_SETTINGS, InterviewCopilotLLM, LLMRuntimeConfig,
     _anthropic_supports_temperature, _cli_sandbox_cwd, _gemini_deny_policy_path,
-    _head_tail_excerpt, _looks_like_truncated_json,
+    _looks_like_truncated_json,
 )
 from mockery.models import InterviewSession, QAGroup, SessionConfig, Utterance
 from mockery.practice import PracticeConfig, PracticeQuestionItem, PracticeSession, PracticeSessionStore, PracticeTurn
 from mockery.practice_conversation import (
-    MAX_PRACTICE_CONVERSATION_CHARS, build_practice_turn_messages, commit_practice_conversation_turn,
+    MAX_PRACTICE_CONVERSATION_CHARS, bounded_head_tail, build_practice_turn_messages, commit_practice_conversation_turn,
 )
 from mockery.redactor import RAMPART_FILES, RAMPART_REPO_ID, RampartRedactor
 from mockery.routers.practice import serialize_practice_session
-from mockery.server import AppRuntime, _decode_audio_to_float32_16k, _lowpass_antialias, create_app
+from mockery.server import _decode_audio_to_float32_16k, _lowpass_antialias, create_app
 from mockery.tts import LocalTTSEngine, _split_speech_sentences
 
 
@@ -459,12 +458,6 @@ def test_question_bank_cache_jd_score_parity_and_invalidation(tmp_path: Path) ->
     custom_pack.write_text(json.dumps(pack_data), encoding="utf-8")
     _bump_mtime(custom_pack)
     assert store.get_question("cust_q1")["title"] == "Updated Distributed Queue"
-
-
-def test_live_copilot_no_automatic_speculative_probes(tmp_path: Path) -> None:
-    rt = AppRuntime(tmp_path)
-    assert not hasattr(rt, "speculative_probe_budget") and not hasattr(rt, "should_run_speculative_probe")
-    assert not hasattr(server_mod, "SPECULATIVE_PROBE_COOLDOWN_SEC")
 
 
 def test_all_five_cli_harnesses_enforce_prompt_injection_lockdown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -911,7 +904,7 @@ def test_llm_audit_top5_improvements(tmp_path: Path, monkeypatch: pytest.MonkeyP
     asyncio.run(anth_llm._complete_text(model="claude-haiku-4-5-20251001", system="Sys", user="Loop 2"))
     assert len(created_clients) == 2
 
-    # 2. Local HTTP hostname parsing, max_retries=0, truncation detection, & _head_tail_excerpt bounds
+    # 2. Local HTTP hostname parsing, max_retries=0, truncation detection, & bounded_head_tail bounds
     local_cfg = LLMRuntimeConfig(tmp_path)
     local_cfg.provider = "custom"
     for url, expected_local in [("http://[::1]:8000/v1", True), ("http://127.0.0.2:11434/v1", True), ("https://api.example.com/v1?ref=localhost", False)]:
@@ -921,7 +914,7 @@ def test_llm_audit_top5_improvements(tmp_path: Path, monkeypatch: pytest.MonkeyP
     assert local_cfg.is_local_http is True and InterviewCopilotLLM(local_cfg)._client().max_retries == 0
     assert _looks_like_truncated_json('```json\n{"a": {"b": 1}\n```', None) is True
     assert _looks_like_truncated_json('{"ok": true}', "max_tokens") is True and _looks_like_truncated_json('{"ok": true}', "stop") is False
-    assert len(_head_tail_excerpt("x" * 300, 100)) <= 100 and len(_head_tail_excerpt("x" * 300, 20)) <= 20
+    assert len(bounded_head_tail("x" * 300, 100)) <= 100 and len(bounded_head_tail("x" * 300, 20)) <= 20
 
     # 3. Practice side-call hygiene: Plan skip, Hint budget, Debrief head+tail & :high scaling
     p_llm, seen_calls = _make_llm(tmp_path, "openai", fast_model="gpt-4.1-mini", calibration_model="gemini-4-hydrogen:high"), []
@@ -943,7 +936,7 @@ def test_llm_audit_top5_improvements(tmp_path: Path, monkeypatch: pytest.MonkeyP
         recent_turns=[{"role": "candidate", "text": "OLD_" + ("a" * 16_000)}, {"role": "candidate", "text": "LATEST_ANSWER_" + ("b" * 16_000)}],
     ))
     assert hint == "Look at the hotspot." and len(seen_calls[-1]["user"]) < 7000 and "LATEST_ANSWER_" in seen_calls[-1]["user"] and seen_calls[-1]["use_warm_spare"] is True
-    excerpt = _head_tail_excerpt("OPENING_CONTEXT " + ("m" * 5000) + " CLOSING_LEARNING_40PCT", 600)
+    excerpt = bounded_head_tail("OPENING_CONTEXT " + ("m" * 5000) + " CLOSING_LEARNING_40PCT", 600)
     assert "OPENING_CONTEXT" in excerpt and "CLOSING_LEARNING_40PCT" in excerpt and len(excerpt) <= 610
     asyncio.run(p_llm.generate_practice_debrief(
         role_title="Staff Engineer", company="Acme", interview_type="behavioral", target_level="L6",

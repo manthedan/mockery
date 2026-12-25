@@ -140,7 +140,7 @@ class LocalTTSEngine:
     """Local-first TTS: Kokoro-82M ONNX, Gradium Phonon-31M GGUF, macOS `say`, or browser fallback."""
 
     def __init__(self, models_dir: Path) -> None:
-        self.models_root, self.models_dir, self.phonon_dir = models_dir, models_dir / "kokoro", models_dir / "phonon"
+        self.models_dir, self.phonon_dir = models_dir / "kokoro", models_dir / "phonon"
         self._kokoro: Any = None
         self._kokoro_error = self._phonon = self._phonon_error = None
         self._kokoro_lock, self._phonon_lock, self._cache_lock = threading.Lock(), threading.Lock(), threading.Lock()
@@ -243,14 +243,11 @@ class LocalTTSEngine:
                 import onnxruntime as ort
                 from kokoro_onnx import Kokoro
                 ort.set_default_logger_severity(3)
-                if hasattr(Kokoro, "from_session"):
-                    opts = ort.SessionOptions()
-                    opts.intra_op_num_threads, opts.inter_op_num_threads = optimal_ort_threads(), 1
-                    opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-                    sess = ort.InferenceSession(str(mp), sess_options=opts, providers=["CPUExecutionProvider"])
-                    kokoro = Kokoro.from_session(sess, str(vp))
-                else:
-                    kokoro = Kokoro(str(mp), str(vp))
+                opts = ort.SessionOptions()
+                opts.intra_op_num_threads, opts.inter_op_num_threads = optimal_ort_threads(), 1
+                opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+                sess = ort.InferenceSession(str(mp), sess_options=opts, providers=["CPUExecutionProvider"])
+                kokoro = Kokoro.from_session(sess, str(vp))
                 with contextlib.suppress(Exception):
                     kokoro.tokenizer.phonemize("Ready.", lang="en-us")
                 self._kokoro, self._kokoro_error = kokoro, None

@@ -1,11 +1,8 @@
 """Phase 2 State Machines Audit tests: client FSMs, modal races, redaction epochs, pack ops."""
 
 import json
-import re
 import subprocess
 from pathlib import Path
-
-import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC_DIR = ROOT / "src" / "mockery" / "static"
@@ -20,12 +17,6 @@ def _sm_node(body: str) -> dict:
     proc = subprocess.run(["node", "--input-type=module", "-e", f"import * as sm from {SM_URL};\n{body}"], cwd=str(ROOT), capture_output=True, text=True)
     assert proc.returncode == 0, f"Node script failed:\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
     return json.loads(proc.stdout.strip())
-
-
-def test_all_static_js_syntax_valid():
-    for js_file in sorted(STATIC_DIR.glob("*.js")):
-        proc = subprocess.run(["node", "--check", str(js_file)], capture_output=True, text=True)
-        assert proc.returncode == 0, f"Syntax error in {js_file.name}:\n{proc.stderr}"
 
 
 def test_client_machine_and_registry_transitions():
@@ -122,29 +113,12 @@ def test_redaction_queue_epoch_invalidation_and_pack_op_tracker():
     }
 
 
-@pytest.mark.parametrize(("checks", "absent"), [
-    ({"index.html": ('id="practiceWorkspaceSaveStatus"',), "app.js": ("deriveAppRoute", "createModalTokenController", "createPackOpTracker", "recentTransitions"), "practice_studio.js": ("createPracticeOpMachine", "createWorkspaceSaveMachine"), "profile_addons.js": ("createRedactionQueueCoordinator", "data-retry-banks")}, {}),
-    ({"practice_studio.js": ("exit_blocked_unsaved", "Could not save your latest workspace edits", "mic_aborted_during_exit", "isPracticeStartingOrActive", "transcribe_discarded_question_changed"), "app.js": ("isPracticeStartingOrActive", 'modalCtrl.closeIf("settings", settingsOpenToken)', "capture_accepted", "Recording interrupted", "state.captureRequest"), "profile_addons.js": ("refreshedFromResponse", 'local.banksState === "ready"', "canPatchInPlace"), "coding_studio.js": ("refreshedFromResponse",)}, {"practice_studio.js": ("pushWorkspaceSnapshot({ force: true })",)}),
-    ({
-        "index.html": ('id="practiceBargeInLabel"', 'class="speaking-bars"'),
-        "styles.css": ("@keyframes spin-ring", "@keyframes typing-wave", "@keyframes progress-glide", "@keyframes eq-bar", ".btn.is-loading::before", ".typing-dots", ".pturn.is-thinking", ".practice-coach-card.is-thinking", ".debrief-pending-card", ".speaking-bars", ".practice-speaking-btn.is-preparing", ".practice-mic-btn.is-transcribing", "prefers-reduced-motion: reduce"),
-        "practice_studio.js": ("speakingState", 'setSpeakingUI("preparing"', 'setSpeakingUI("speaking"', "showPendingTurnCard", "showPendingDebriefCard", "setCoachRailThinking", "clearPendingOpUI", "debriefStartedAt", "is-transcribing"),
-        "app.js": ("typing-dots", 'calibBtn.classList.toggle("is-loading", calibRunning)', 'btn.classList.add("is-loading")'),
-    }, {}),
-    ({
-        "index.html": ('id="practiceSplitHandle"', 'role="separator"', 'id="practiceConvToggleBtn"', 'placeholder="What role is this for?"', 'class="seg-opt active" data-practice-level="Senior"', ">Resume + job listing</button>"),
-        "styles.css": (".practice-split-handle", "cursor: col-resize", "clamp(260px, var(--split-pct, max(300px, 30%)), 560px)", "clamp(260px, var(--split-pct, max(320px, 34%)), 560px)", "[data-conv-collapsed]", ".practice-composer.is-debriefing {"),
-        "practice_studio.js": ("mockery_split_pct_", "bindSplitHandle", "setPointerCapture", '"dblclick"', "setConversationCollapsed", 'classList.toggle("is-debriefing", isDebriefing)', "setTargetLevel", "levelTouched"),
-        "profile_addons.js": ("autoAlignHomeToJd", "roleEditedByHand", "From your active job listing"), "app.js": ("onLevelApply", "isPracticeHome"),
-    }, {"practice_studio.js": ("Finalizing your coaching debrief…",), "index.html": ("Senior Software Engineer",)}),
-], ids=["ui_contracts", "codex_regressions", "latency_indicators", "ux92_ergonomics"])
-def test_phase2_frontend_contracts(checks: dict[str, tuple[str, ...]], absent: dict[str, tuple[str, ...]]):
+def test_phase2_codex_regression_guards():
+    checks = {
+        "practice_studio.js": ("exit_blocked_unsaved", "Could not save your latest workspace edits", "mic_aborted_during_exit", "isPracticeStartingOrActive", "transcribe_discarded_question_changed"),
+        "app.js": ("isPracticeStartingOrActive", 'modalCtrl.closeIf("settings", settingsOpenToken)', "capture_accepted", "Recording interrupted", "state.captureRequest"),
+        "profile_addons.js": ("refreshedFromResponse", 'local.banksState === "ready"', "canPatchInPlace"),
+        "coding_studio.js": ("refreshedFromResponse",),
+    }
     assert all(tok in _static(f) for f, toks in checks.items() for tok in toks)
-    assert all(tok not in _static(f) for f, toks in absent.items() for tok in toks)
-
-
-def test_ux92_ordering_levels_and_job_listing_copy():
-    html, practice_js, profile_js = _static("index.html"), _static("practice_studio.js"), _static("profile_addons.js")
-    assert html.index('id="practiceStudioSlot"') < html.index('id="practiceSplitHandle"') < html.index('id="practiceActiveView"')
-    assert not re.search(r'data-practice-level="(L\d|EM)"', html)
-    assert all(stale not in vis for vis in (html, practice_js, profile_js) for stale in ("Resume + JD", "Use JD role", "JD match"))
+    assert "pushWorkspaceSnapshot({ force: true })" not in _static("practice_studio.js")

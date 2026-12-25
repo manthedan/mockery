@@ -18,7 +18,7 @@ HTTP_ROUTE_METHODS = frozenset({"get", "post", "put", "patch", "delete"})
 
 _HTML_ID_RE = re.compile(r"""\bid\s*=\s*["']([A-Za-z_][A-Za-z0-9_-]*)["']""")
 _JS_ASSIGN_ID_RE = re.compile(r"""\.id\s*=\s*["']([A-Za-z_][A-Za-z0-9_-]*)["']""")
-_JS_GET_BY_ID_RE = re.compile(r"""(?:document\.getElementById|\$)\(\s*["']([A-Za-z_][A-Za-z0-9_-]*)["']\s*\)""")
+_JS_GET_BY_ID_RE = re.compile(r"""(?:document\.getElementById|\bel)\(\s*["']([A-Za-z_][A-Za-z0-9_-]*)["']\s*\)""")
 _INNERHTML_TPL_RE = re.compile(r"""\.innerHTML\s*=\s*`([^`]*)`""")
 _TPL_EXPR_RE = re.compile(r"""\$\{([^}]+)\}""")
 _SAFE_HTML_HELPERS = ("escapeHtml(", "formatWithNewlines(", "highlightCode(", "dimFillersHtml(", "renderMarkdownSafe(", "render")
@@ -124,7 +124,7 @@ def check_dom_id_integrity() -> list[str]:
             if not line.strip().startswith(("//", "*")):
                 for m in _JS_GET_BY_ID_RE.finditer(line):
                     if m.group(1) not in known_ids:
-                        errors.append(_err("DOM001", f"{rel}:{lineno}", f"Unknown DOM id '{m.group(1)}' referenced via getElementById/$().", "Referencing a missing or renamed DOM id silently returns null and breaks UI flows.", f'Add id="{m.group(1)}" in src/mockery/static/index.html (or its template) or remove the stale reference.'))
+                        errors.append(_err("DOM001", f"{rel}:{lineno}", f"Unknown DOM id '{m.group(1)}' referenced via getElementById/el().", "Referencing a missing or renamed DOM id silently returns null and breaks UI flows.", f'Add id="{m.group(1)}" in src/mockery/static/index.html (or its template) or remove the stale reference.'))
     return errors
 
 

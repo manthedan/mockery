@@ -188,9 +188,8 @@ def serialize_practice_session(runtime: Any, session: PracticeSession) -> dict[s
 
 
 async def _safe_close_worker(runtime: Any, session_id: str) -> None:
-    if (close_fn := getattr(runtime.llm, "close_session_worker", None)) is not None:
-        with suppress(Exception):
-            await close_fn(f"practice:{session_id}")
+    with suppress(Exception):
+        await runtime.llm.close_session_worker(f"practice:{session_id}")
 
 
 def _conflict(state: str, event: str, allowed: list[str], remediation: str) -> HTTPException:
@@ -313,8 +312,7 @@ def build_practice_router(runtime: Any) -> APIRouter:
             questions=questions, current_question_index=0, turns=[opening_turn],
         )
         await asyncio.to_thread(runtime.practice_store.save, session)
-        if (prewarm := getattr(runtime.llm, "prewarm_session_worker", None)) is not None:
-            prewarm(f"practice:{session.id}", system=build_practice_session_system_prompt(session), expect_json=True)
+        runtime.llm.prewarm_session_worker(f"practice:{session.id}", system=build_practice_session_system_prompt(session), expect_json=True)
         return {"session": serialize_practice_session(runtime, session), "opening_turn": opening_turn.model_dump(), "removed_details": removed}
 
     @router.post("/api/practice/{session_id}/turn")

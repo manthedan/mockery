@@ -784,7 +784,6 @@ export function createProfileAddonsController(opts) {
     applyStatusSnapshot, syncPackOpsFromAddons, openProfileModal, refreshProfile, refreshAddons,
     renderAddonsSection, installPack, cancelPack, getStateSnapshot,
     syncHomeJdTarget: () => { if (state.profileSummary) renderProfileSummaryIndicators(state.profileSummary); },
-    getProfile: () => local.profile,
     getAddons: () => local.addons,
   };
 }

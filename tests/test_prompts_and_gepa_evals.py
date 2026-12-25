@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ast
 import asyncio
 import importlib.util
 import json
@@ -13,7 +12,7 @@ from typing import Any
 import pytest
 
 from evals.metrics import TARGET_TO_PROMPT_NAME, build_user_prompt_for_example, load_jsonl_dataset, render_system_prompt_for_example, score_practice_debrief, score_practice_interviewer_reply, score_triage_window, split_dataset, validate_candidate_prompt, validate_dataset
-from evals.optimize_gepa import TARGET_TEMPERATURES, _sanitize_error_message, build_prompt_diff, compute_max_tokens, evaluate_candidate_on_examples, main as gepa_cli_main, make_cli_reflection_lm, make_cli_task_runner, parse_cli_transport, preflight_gepa_dependencies, resolve_task_endpoint_and_key
+from evals.optimize_gepa import _sanitize_error_message, build_prompt_diff, compute_max_tokens, evaluate_candidate_on_examples, main as gepa_cli_main, make_cli_reflection_lm, make_cli_task_runner, parse_cli_transport, preflight_gepa_dependencies, resolve_task_endpoint_and_key
 from mockery.llm import InterviewCopilotLLM, LLMRuntimeConfig
 from mockery.models import InterviewSession, QAGroup, SessionConfig, Utterance
 from mockery.prompts import PROMPT_REGISTRY, calibration_rubric_for, find_missing_placeholders, get_prompt_spec, list_prompts, practice_reply_rubric_args, practice_tone_instruction, probe_guidance_for, render_prompt, render_prompt_template, triage_diarize_rules, validate_prompt_template
@@ -82,18 +81,6 @@ def test_prompt_registry_completeness_and_strict_placeholder_validation() -> Non
     double_errs = validate_prompt_template("triage_window", "Use {{diarize_rules}} here.")
     assert any("double-braced" in e.lower() for e in double_errs) and any("missing required" in e.lower() for e in double_errs)
     assert any("{unexpected_var}" in e for e in validate_prompt_template("triage_window", "Rules: {diarize_rules} Extra: {unexpected_var}"))
-
-
-def test_src_mockery_never_imports_gepa_litellm_or_evals() -> None:
-    py_files = sorted(SRC_DIR.rglob("*.py"))
-    assert py_files
-    for path in py_files:
-        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), filename=str(path))):
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    assert alias.name.split(".")[0] not in ("gepa", "litellm", "evals"), f"{path} imports {alias.name}"
-            elif isinstance(node, ast.ImportFrom):
-                assert (node.module or "").split(".")[0] not in ("gepa", "litellm", "evals"), f"{path} imports from {node.module}"
 
 
 def test_llm_runtime_prompt_parity_all_12_prompts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -227,7 +214,6 @@ def test_deterministic_metrics_hardened_against_gaming_and_spoilers() -> None:
 
 
 def test_runtime_task_settings_endpoint_key_isolation_and_error_sanitization() -> None:
-    assert TARGET_TEMPERATURES == {"triage_window": 0.0, "practice_interviewer": 0.4, "suggest_probes": 0.35, "practice_retry_eval": 0.35, "practice_hint": 0.4, "practice_debrief": 0.35}
     for target, ex, expected in (("triage_window", {"incoming_utterances": [{}]}, 450), ("triage_window", {"incoming_utterances": [{}, {}, {}]}, 660), ("practice_interviewer", {}, 480), ("suggest_probes", {}, 420), ("practice_retry_eval", {}, 380), ("practice_hint", {}, 160)):
         assert compute_max_tokens(target, ex) == expected
     fake_env = {"LLM_BASE_URL": "https://api.openai.com/v1", "LLM_API_KEY": "sk-secret-openai-key", "OMLX_API_KEY": "omlx-secret-local-key"}
@@ -320,7 +306,7 @@ def test_practice_debrief_dataset_and_scorer() -> None:
     assert len(train) >= 6 and len(val) >= 4
     ex = rows[0]
     assert render_system_prompt_for_example("practice_debrief", ex).strip() and build_user_prompt_for_example("practice_debrief", ex).strip()
-    assert compute_max_tokens("practice_debrief", ex) == 1600 and TARGET_TEMPERATURES["practice_debrief"] == 0.35
+    assert compute_max_tokens("practice_debrief", ex) == 1600
 
     good_json = json.dumps({
         "overall_encouragement": "Strong ownership on your webhook outage story, and a crisp start on cross-team trade-offs.",

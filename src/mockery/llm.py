@@ -7,7 +7,6 @@ import json
 import logging
 import os
 import re
-import secrets
 import shutil
 import tempfile
 import time
@@ -27,10 +26,10 @@ from .banks import title_from_prompt
 from .levels import normalize_level
 from .models import (
     DEFAULT_PARAKEET_MODEL, DEFAULT_PRACTICE_ROLE_TITLE, LLM_PRESETS,
-    DiveDeeperResponse, InterviewSession, ProbeSuggestion, QAGroup, TurnSegment, TurnTriagePlan, Utterance, fmt_ms,
+    DiveDeeperResponse, InterviewSession, ProbeSuggestion, QAGroup, TurnSegment, TurnTriagePlan, Utterance, atomic_write_private, fmt_ms,
 )
 from .practice_conversation import (
-    build_practice_turn_messages, format_bounded_list, messages_prefix_digest,
+    bounded_head_tail, build_practice_turn_messages, format_bounded_list, messages_prefix_digest,
     practice_max_followups, render_flat_messages,
 )
 from .prompts import (
@@ -272,19 +271,6 @@ def _anthropic_supports_temperature(model_name: str) -> bool:
     return not ((m5 := _CLAUDE_5_PLUS_RE.search(m)) and int(m5.group(1)) >= 5)
 
 
-def _head_tail_excerpt(text: str, max_chars: int) -> str:
-    if max_chars <= 0:
-        return ""
-    if len(text) <= max_chars:
-        return text
-    marker = "\n[... middle omitted ...]\n"
-    if max_chars <= len(marker) + 4:
-        return text[:max_chars]
-    usable = max_chars - len(marker)
-    head = max(1, int(usable * 0.35))
-    return text[:head].rstrip() + marker + text[-max(1, usable - head) :].lstrip()
-
-
 def _looks_like_truncated_json(raw: str, finish_reason: str | None = None) -> bool:
     if finish_reason in ("length", "max_tokens"):
         return True
@@ -423,23 +409,12 @@ def _cli_sandbox_cwd() -> Path:
 
 
 def _write_private_file_atomic(target: Path, content: str) -> None:
-    target.parent.mkdir(parents=True, exist_ok=True)
     if target.is_file():
         with suppress(OSError):
             if target.read_text(encoding="utf-8") == content:
                 os.chmod(target, 0o600)
                 return
-    tmp = target.parent / f".{target.name}.{secrets.token_hex(6)}.tmp"
-    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(content)
-            f.flush()
-        os.replace(str(tmp), str(target))
-    except BaseException:
-        with suppress(OSError):
-            os.unlink(str(tmp))
-        raise
+    atomic_write_private(target, content.encode("utf-8"))
 
 
 def _gemini_deny_policy_path() -> Path:
@@ -507,7 +482,7 @@ def _format_workspace_block(
     if ws.get("diagram_summary"):
         parts.append(f"\n{diagram_hdr}:\n{str(ws['diagram_summary'])[: limits[0]]}{nl}")
     if ws.get("design_notes"):
-        parts.append(f"\n{notes_hdr}:\n{_head_tail_excerpt(str(ws['design_notes']).strip(), limits[1])}{nl}")
+        parts.append(f"\n{notes_hdr}:\n{bounded_head_tail(str(ws['design_notes']).strip(), limits[1])}{nl}")
     if ws.get("code"):
         hdr, code_txt = code_hdr.format(lang=ws.get("language", "code")), str(ws["code"])[: limits[2]]
         parts.append(f"\n{hdr}:\n```\n{code_txt}\n```\n" if code_fenced else f"\n{hdr}:\n{code_txt}{nl}")
@@ -922,9 +897,6 @@ class InterviewCopilotLLM:
     async def close_all_workers(self) -> None:
         await self._drain_workers(include_sessions=True)
 
-    async def invalidate_warm_spare(self) -> None:
-        await self.close_all_workers()
-
     @staticmethod
     async def _handle_agy_ndjson_event(
         ev: dict[str, Any], chunks: list[str], on_delta: Callable[[str], Awaitable[None]] | None,
@@ -1297,19 +1269,16 @@ class InterviewCopilotLLM:
         return stdout
 
     async def _call_anthropic_api(
-        self, *, model: str, system: str, user: str = "", messages: list[dict[str, str]] | None = None,
-        temperature: float, max_tokens: int, timeout: float, cache_prefix_len: int = 0, cache_key: str | None = None,
+        self, *, model: str, system: str, messages: list[dict[str, str]], temperature: float, max_tokens: int,
+        timeout: float, cache_prefix_len: int = 0, cache_key: str | None = None,
         on_delta: Callable[[str], Awaitable[None]] | None = None, meta_out: dict[str, Any] | None = None,
     ) -> str:
         base = self.config.base_url.rstrip("/")
         url = base if base.endswith("/messages") else f"{base}/messages"
         headers = {"x-api-key": self.config.api_key.strip(), "anthropic-version": "2023-06-01", "content-type": "application/json"}
-        api_messages = (
-            _build_cached_non_sys_messages(
-                [m for m in messages if m.get("role") in ("user", "assistant")],
-                cache_prefix_len=cache_prefix_len, cache_key=cache_key, enable_cache=True,
-            )
-            if messages is not None else [{"role": "user", "content": _build_cached_user_blocks(user, cache_prefix_len)}]
+        api_messages = _build_cached_non_sys_messages(
+            [m for m in messages if m.get("role") in ("user", "assistant")],
+            cache_prefix_len=cache_prefix_len, cache_key=cache_key, enable_cache=True,
         )
         payload: dict[str, Any] = {"model": model, "max_tokens": max_tokens, "messages": api_messages}
         if _anthropic_supports_temperature(model):
@@ -1499,7 +1468,7 @@ class InterviewCopilotLLM:
         try:
             raw = await self._complete_text(
                 model=self.config.fast_model,
-                system=render_prompt("suggest_probes", probe_guidance=_probe_guidance_for(session.config.interview_type)),
+                system=render_prompt("suggest_probes", probe_guidance=probe_guidance_for(session.config.interview_type)),
                 user=stable + suffix, temperature=0.35, max_tokens=420, timeout=35.0, expect_json=True,
                 cache_prefix_len=len(stable) if suffix else 0, cache_key=f"mockery:copilot:{session.id}:{qa.id}",
                 use_warm_spare=True, operation="suggest_probes",
@@ -1520,9 +1489,6 @@ class InterviewCopilotLLM:
             fb = self._heuristic_fallback_probes(session, qa, len(utts), rev_sum)
             fb.quick_read = f"(Offline heuristic — {exc.__class__.__name__}) {fb.quick_read}"
             return fb
-
-    async def triage_turn(self, session: InterviewSession, utterance: Utterance, *, diarize: bool = True) -> TurnTriagePlan | None:
-        return (await self.triage_window(session, [utterance], diarize=diarize) or [None])[0] if self.config.is_configured else None
 
     async def triage_window(self, session: InterviewSession, utterances: list[Utterance], *, diarize: bool = True) -> list[TurnTriagePlan]:
         if not self.config.is_configured or not utterances:
@@ -1679,7 +1645,7 @@ class InterviewCopilotLLM:
         try:
             content = await self._complete_text(
                 model=self.config.calibration_model,
-                system=render_prompt("calibration_report", interview_type=session.config.interview_type, rubric_block=_calibration_rubric_for(session.config.interview_type)),
+                system=render_prompt("calibration_report", interview_type=session.config.interview_type, rubric_block=calibration_rubric_for(session.config.interview_type)),
                 user=user_p, temperature=0.25, max_tokens=8000 if _is_reasoning_model(self.config.calibration_model) else 3200,
                 timeout=240.0, expect_json=False, disable_fast_thinking=False, on_delta=on_delta,
             )
@@ -2041,7 +2007,7 @@ class InterviewCopilotLLM:
         answered_qs = [q for q in questions if str(q.get("id")) in answered_ids] or questions[:1]
         budget = max(1200, 10_000 // max(1, len(answered_qs)))
         sections = [
-            f"### [{qid}] {q.get('title', 'Question')}\n" + _head_tail_excerpt(
+            f"### [{qid}] {q.get('title', 'Question')}\n" + bounded_head_tail(
                 "\n".join(f"{t['role'].upper()}: {t.get('text', '')}" for t in non_retry if str(t.get("question_id") or "") == qid and t.get("role") in ("interviewer", "candidate")),
                 budget,
             )
@@ -2144,10 +2110,6 @@ class InterviewCopilotLLM:
         except Exception as exc:
             logger.warning("LLM evaluate_practice_retry failed (%s); using fallback", exc)
             return {**fb, "fallback_reason": built_in_reason(self.config, exc)}
-
-
-_probe_guidance_for = probe_guidance_for
-_calibration_rubric_for = calibration_rubric_for
 
 
 def _join_labels(labels: list[str]) -> str:

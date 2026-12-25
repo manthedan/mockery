@@ -627,7 +627,6 @@ function applyUtteranceDraftPatch(msg) {
     if (targetQa) {
       upsertById(targetQa.utterances || (targetQa.utterances = []), utt);
       if (msg.probe_state && targetQa.probe_state !== msg.probe_state) { targetQa.probe_state = msg.probe_state; probeStateChanged = true; }
-      if (typeof msg.has_speculative_cache === "boolean") targetQa.has_speculative_cache = msg.has_speculative_cache;
     }
   } else {
     upsertById(session.warmup_resolved || (session.warmup_resolved = []), utt);

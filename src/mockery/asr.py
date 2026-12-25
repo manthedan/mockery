@@ -260,7 +260,7 @@ class ParakeetEngine:
         self._fast_decoder: FastTDTGreedyDecoder | None = None
         self._optimization_mode, self._streams = "unloaded", OrderedDict()
         self._streams_lock, self._lock, self._state_lock = threading.Lock(), threading.Lock(), threading.Lock()
-        self._streams_gen, self._load_gen, self.last_inference_ms = 0, 0, 0.0
+        self._load_gen, self.last_inference_ms = 0, 0.0
         self.state, self.error_message, self._download_progress = ASRModelState.IDLE, None, None
 
     def _set_state_locked(self, next_state: ASRModelState) -> None:
@@ -366,7 +366,6 @@ class ParakeetEngine:
 
     def clear_streams(self) -> None:
         with self._streams_lock:
-            self._streams_gen += 1
             self._streams.clear()
 
     def ensure_loaded(self) -> BaseParakeet:

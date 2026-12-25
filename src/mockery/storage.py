@@ -86,7 +86,7 @@ class SessionStore:
         self._pending: dict[str, str] = {}
         self._unsaved: set[str] = set()
         self._worker: threading.Thread | None = None
-        self.bg_write_errors, self.last_bg_write_error = 0, None
+        self.bg_write_errors = 0
     def status(self, session_id: str) -> dict[str, Any]:
         with self._lock:
             return {"session_id": session_id, "unsaved": session_id in self._unsaved, "errors": self.bg_write_errors}
@@ -114,11 +114,10 @@ class SessionStore:
                     safe_id, payload = self._pending.popitem()
                 try:
                     _atomic_write_text(self.sessions_dir / f"{safe_id}.json", payload)
-                except Exception as exc:
+                except Exception:
                     with self._lock:
                         self._unsaved.add(safe_id)
                         self.bg_write_errors += 1
-                        self.last_bg_write_error = f"{safe_id}: {exc}"
                     logger.exception("Background live save failed for session %s", safe_id)
                 else:
                     self._set_unsaved(safe_id, False)
@@ -143,13 +142,13 @@ class SessionStore:
             if self._worker is None:
                 self._worker = threading.Thread(target=self._drain_pending, name="session-store-writer", daemon=True)
                 self._worker.start()
-    def save(self, session: InterviewSession, *, write_markdown: bool = True, indent: int | None = 2) -> tuple[Path, Path]:
-        sid = self._prep(session)
+    def save(self, session: InterviewSession) -> tuple[Path, Path]:
+        sid, m = self._prep(session), session.compute_metrics()
         jp, mp = self.sessions_dir / f"{sid}.json", self.sessions_dir / f"{sid}.md"
-        writes = [(jp, session.model_dump_json(indent=indent))]
-        if write_markdown:
-            m = session.compute_metrics()
-            writes.extend([(mp, session.to_markdown(audience="interviewer", metrics=m)), (self.sessions_dir / f"{sid}.candidate.md", session.to_markdown(audience="candidate", metrics=m))])
+        writes = [
+            (jp, session.model_dump_json(indent=2)), (mp, session.to_markdown(audience="interviewer", metrics=m)),
+            (self.sessions_dir / f"{sid}.candidate.md", session.to_markdown(audience="candidate", metrics=m)),
+        ]
         with self._io_lock:
             with self._lock:
                 self._pending.pop(sid, None)

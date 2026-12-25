@@ -209,7 +209,6 @@ def test_system_design_turn_budget_deep_dives_protocol_and_notes_deltas(tmp_path
     assert seen["hint"] and "Buffer TTL = 5 min per stream" in seen["hint"][-1]
     assert client.post(f"/api/practice/{sid}/debrief", json={}).status_code == 200
     assert seen["debrief"] and "FINAL DESIGN NOTES (API / SCHEMA / MATH):" in seen["debrief"][-1] and "Buffer TTL = 5 min per stream" in seen["debrief"][-1]
-    assert asyncio.iscoroutinefunction(rt.llm.generate_practice_interviewer_reply)
 
 
 def test_resumed_pre_upgrade_studio_conversation_reseeds_and_decodes_legacy_grades(tmp_path: Path) -> None:

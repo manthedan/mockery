@@ -261,7 +261,7 @@ def test_codex_m2_regressions_state_machine_privacy_and_audio(tmp_path: Path, mo
     assert "Nice job!" in loaded.to_markdown()
 
 
-def test_onboarding_voice_wizard_contracts_and_addon_tts_refresh(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_voice_pack_install_and_removal_refresh_the_tts_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     app = create_app(project_root=tmp_path)
     rt = app.state.runtime
     for pack_id, engine, voice in (("kokoro_tts", "kokoro", "af_heart"), ("phonon_tts", "phonon", "Harper")):
@@ -276,13 +276,6 @@ def test_onboarding_voice_wizard_contracts_and_addon_tts_refresh(tmp_path: Path,
             assert r_inst.status_code == 200 and tts_b["engine"] == engine and tts_b[f"{engine}_installed"] is True and tts_b["neural_installed"] is True and voice in tts_b["voices"]
             r_del = client.delete(f"/api/addons/{pack_id}")
             assert r_del.status_code == 200 and r_del.json()["tts"][f"{engine}_installed"] is False and r_del.json()["tts"]["engine"] != engine
-
-    static = Path(__file__).resolve().parents[1] / "src" / "mockery" / "static"
-    html, app_js, practice_js = (static / "index.html").read_text(encoding="utf-8"), (static / "app.js").read_text(encoding="utf-8"), (static / "practice_studio.js").read_text(encoding="utf-8")
-    for rid in ("onboardStepAi", "onboardStepPacks", "onboardPhononCard", "onboardPhononInstallBtn", "onboardPhononPreviewBtn", "onboardKokoroCard", "onboardKokoroInstallBtn", "onboardKokoroPreviewBtn", "onboardOptionalPacksList", "practiceKokoroUpgradeRow", "practiceInstallPhononBtn", "practiceInstallKokoroBtn", "practiceVoicePickerRow", "practiceVoiceSelect", "practicePreviewVoiceBtn"):
-        assert f'id="{rid}"' in html, f"Missing DOM element #{rid} in index.html"
-    assert all(k in app_js for k in ("setOnboardStep", "renderOnboardingPacksStep", "mockery_onboard_packs_seen"))
-    assert all(k in practice_js for k in ("renderVoiceControls", "previewVoice", "mockery_tts_voice", "PHONON_VOICE_LABELS"))
 
 
 def test_phonon_verified_download_and_dual_engine_routing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
