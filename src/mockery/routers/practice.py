@@ -333,12 +333,10 @@ def build_practice_router(runtime: Any) -> APIRouter:
                 reply = await _await_with_disconnect(
                     request,
                     runtime.llm.generate_practice_interviewer_reply(
-                        role_title=session.role_title, company=session.company, interview_type=session.config.interview_type,
-                        target_level=session.config.target_level, coach_style=session.config.coach_style,
-                        current_question=cur_q.model_dump(), next_question=next_q.model_dump() if next_q else None,
+                        session=session, current_question=cur_q.model_dump(), next_question=next_q.model_dump() if next_q else None,
                         recent_turns=[t.model_dump() for t in session.turns[-24:]], candidate_answer=answer_text,
                         follow_up_count=cur_q.follow_up_count, existing_carl=dict(cur_q.carl_signals),
-                        workspace_context=session.workspace_context or None, cache_key=f"mockery:practice:{session.id}", session=session,
+                        workspace_context=session.workspace_context or None,
                     ),
                 )
             except _ClientDisconnectedError:

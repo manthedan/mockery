@@ -249,8 +249,7 @@ def test_offline_system_design_answers_clarifications_and_runs_past_three_probes
         assert r.status_code == 200 and r.json()["reply"]["should_advance"] is False
 
     huge_reply = asyncio.run(rt.llm.generate_practice_interviewer_reply(
-        role_title="Staff Engineer", company="Acme", interview_type="system_design", target_level="L6", coach_style="supportive",
-        current_question={"id": "pq_big", "prompt": "Design X", "deep_dives": ["hot-shard " * 13_000]}, next_question=None,
+        session=rt.practice_store.get(sid), current_question={"id": "pq_big", "prompt": "Design X", "deep_dives": ["hot-shard " * 13_000]}, next_question=None,
         recent_turns=[{"role": "interviewer", "question_id": "pq_big", "text": "Let's lock down the core APIs, data model, and baseline end-to-end architecture on the whiteboard first — how does a single request flow from client to storage?"}],
         candidate_answer="Client hits gateway and DB.", follow_up_count=1, existing_carl={},
     ))

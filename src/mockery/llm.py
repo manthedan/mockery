@@ -29,12 +29,12 @@ from .models import (
     DiveDeeperResponse, InterviewSession, ProbeSuggestion, QAGroup, TurnSegment, TurnTriagePlan, Utterance, atomic_write_private, fmt_ms,
 )
 from .practice_conversation import (
-    bounded_head_tail, build_practice_turn_messages, format_bounded_list, messages_prefix_digest,
+    bounded_head_tail, build_practice_turn_messages, messages_prefix_digest,
     practice_max_followups, render_flat_messages,
 )
 from .prompts import (
     calibration_rubric_for, practice_debrief_rubric_args, practice_focus_brief, practice_hint_behavioral_nudge,
-    practice_reply_rubric_args, practice_signal_schema, practice_tone_instruction, probe_guidance_for,
+    practice_signal_schema, probe_guidance_for,
     render_prompt, triage_diarize_rules,
 )
 from .rubrics import CARL, SIGNAL_LEVELS, SIGNAL_SLOTS, Rubric, framework_for, rubric_for
@@ -474,7 +474,7 @@ def _build_cached_non_sys_messages(
 
 def _format_workspace_block(
     ws: dict[str, Any] | None, *, diagram_hdr: str, notes_hdr: str, code_hdr: str, test_hdr: str | None = None,
-    limits: tuple[int, int, int, int] = (2500, 3000, 3000, 1200), code_fenced: bool = False, trailing_nl: bool = True,
+    limits: tuple[int, int, int, int], trailing_nl: bool = True,
 ) -> str:
     if not ws:
         return ""
@@ -485,7 +485,7 @@ def _format_workspace_block(
         parts.append(f"\n{notes_hdr}:\n{bounded_head_tail(str(ws['design_notes']).strip(), limits[1])}{nl}")
     if ws.get("code"):
         hdr, code_txt = code_hdr.format(lang=ws.get("language", "code")), str(ws["code"])[: limits[2]]
-        parts.append(f"\n{hdr}:\n```\n{code_txt}\n```\n" if code_fenced else f"\n{hdr}:\n{code_txt}{nl}")
+        parts.append(f"\n{hdr}:\n{code_txt}{nl}")
     if test_hdr and ws.get("test_output"):
         parts.append(f"\n{test_hdr}:\n{str(ws['test_output'])[: limits[3]]}{nl}")
     return "".join(parts)
@@ -1784,15 +1784,13 @@ class InterviewCopilotLLM:
             return ordered, opening_fb
 
     async def generate_practice_interviewer_reply(
-        self, *, role_title: str, company: str, interview_type: str, target_level: str, coach_style: str,
-        current_question: dict[str, Any], next_question: dict[str, Any] | None, recent_turns: list[dict[str, Any]],
-        candidate_answer: str, follow_up_count: int, existing_carl: dict[str, str],
-        workspace_context: dict[str, Any] | None = None, cache_key: str | None = None,
-        session: PracticeSession | None = None, rubric: Rubric | None = None,
+        self, *, session: PracticeSession, current_question: dict[str, Any], next_question: dict[str, Any] | None,
+        recent_turns: list[dict[str, Any]], candidate_answer: str, follow_up_count: int, existing_carl: dict[str, str],
+        workspace_context: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         from .practice import build_heuristic_nudge, estimate_carl_heuristic, said_too_little
 
-        rubric = session.config.rubric if session is not None else _default_rubric(interview_type, rubric)
+        interview_type, rubric = session.config.interview_type, session.config.rubric
         h_carl = estimate_carl_heuristic(candidate_answer, existing_carl, rubric)
         fups, dives, reqs = list(current_question.get("follow_ups") or []), list(current_question.get("deep_dives") or []), list(current_question.get("core_requirements") or [])
         max_fups = practice_max_followups(interview_type)
@@ -1840,55 +1838,20 @@ class InterviewCopilotLLM:
 
         if not self.config.is_configured:
             return _fallback()
-        conv_commit, session_key = None, (f"practice:{session.id}" if session is not None else None)
+        session_key = f"practice:{session.id}"
         try:
-            if session is not None:
-                messages, pending_user, ws_snap, sys_p, reset_c = build_practice_turn_messages(
-                    session, current_question=current_question, next_question=next_question, candidate_answer=candidate_answer,
-                    follow_up_count=follow_up_count, max_followups=max_fups, workspace_context=workspace_context,
-                )
-                raw = await self._complete_messages(
-                    messages, model=self.config.fast_model, temperature=0.4, max_tokens=480, timeout=30.0, expect_json=True,
-                    cache_key=cache_key or f"mockery:practice:{session.id}", session_key=session_key, operation="practice_turn",
-                )
-                conv_commit = {"system_prompt": sys_p, "user_content": pending_user, "assistant_raw": raw, "workspace_snapshot": ws_snap, "reset_conversation": reset_c}
-            else:
-                hist = [f"{'INTERVIEWER' if t.get('role') == 'interviewer' else 'CANDIDATE'}: {t.get('text', '')}" for t in recent_turns[-24:] if t.get("role") in ("interviewer", "candidate")]
-                ws_block = _format_workspace_block(
-                    workspace_context, diagram_hdr="LIVE SYSTEM DESIGN DIAGRAM STATE", notes_hdr="LIVE SYSTEM DESIGN NOTES (API / SCHEMA / MATH)",
-                    code_hdr="LIVE CODING WORKSPACE ({lang})", test_hdr="LATEST TEST RUN OUTPUT", code_fenced=True,
-                )
-                next_q_block = (
-                    f"Next planned question (ONLY introduce if should_advance=true): {next_question.get('prompt')}" if next_question
-                    else f"This is the FINAL question of the interview. If should_advance=true, wrap up warmly and invite them to view their {rubric.debrief_name}."
-                )
-                focus = _s(current_question, "carl_focus")[:1000] or format_bounded_list(reqs, max_items=8, max_item_chars=200, max_total_chars=1000)
-                b_dives = format_bounded_list(dives, max_items=8, max_item_chars=240, max_total_chars=1600)
-                b_fups = format_bounded_list(fups, max_items=8, max_item_chars=240, max_total_chars=1600)
-                pacing = (
-                    f"(system design: keep should_advance=false while clarifying requirements, sketching the baseline architecture, or exploring deep dives; advance only after requirements, baseline design, and 2-3 concrete bottlenecks/failure modes are covered OR after {max_fups} turns)."
-                    if interview_type == "system_design"
-                    else f"(advance once you've asked {max_fups} follow-ups OR they've already given strong complete signal)."
-                )
-                stable = (
-                    f"Current Question: {str(current_question.get('prompt') or '')[:2000]}\n{rubric.focus_label}: {focus}\n"
-                    + (f"Deep-dive bottlenecks & failure modes to probe: {b_dives}\n" if b_dives else "")
-                    + f"Suggested follow-up angles: {b_fups or '[]'}\n{next_q_block}\n\nRecent conversation:\n" + ("\n".join(hist) if hist else "(Opening turn)")
-                )
-                raw = await self._complete_text(
-                    model=self.config.fast_model,
-                    system=render_prompt(
-                        "practice_interviewer_reply", interview_type_label=interview_type.replace("_", " "), role_title=role_title,
-                        target_level=target_level, tone_instruction=practice_tone_instruction(coach_style),
-                        **practice_reply_rubric_args(rubric.grader, rubric.signal_keys, coached=rubric.coached),
-                    ),
-                    user=stable + f"\n\nFollow-ups already asked on this question: {follow_up_count} {pacing}{ws_block}\n\nCandidate's latest answer:\n{candidate_answer}",
-                    temperature=0.4, max_tokens=480, timeout=30.0, expect_json=True, cache_prefix_len=len(stable), cache_key=cache_key, operation="practice_turn",
-                )
+            messages, pending_user, ws_snap, sys_p, reset_c = build_practice_turn_messages(
+                session, current_question=current_question, next_question=next_question, candidate_answer=candidate_answer,
+                follow_up_count=follow_up_count, max_followups=max_fups, workspace_context=workspace_context,
+            )
+            raw = await self._complete_messages(
+                messages, model=self.config.fast_model, temperature=0.4, max_tokens=480, timeout=30.0, expect_json=True,
+                cache_key=f"mockery:practice:{session.id}", session_key=session_key, operation="practice_turn",
+            )
+            conv_commit = {"system_prompt": sys_p, "user_content": pending_user, "assistant_raw": raw, "workspace_snapshot": ws_snap, "reset_conversation": reset_c}
             parsed = _extract_json_object(raw)
             if not (reply := _s(parsed, "interviewer_reply")):
-                if session_key:
-                    await self.close_session_worker(session_key)
+                await self.close_session_worker(session_key)
                 return {**_fallback(), "fallback_reason": built_in_reason(self.config, None)}
             raw_adv = parsed.get("should_advance", False)
             should_adv = raw_adv if isinstance(raw_adv, bool) else (raw_adv.strip().lower() in ("true", "1", "yes") if isinstance(raw_adv, str) else False)
@@ -1900,14 +1863,13 @@ class InterviewCopilotLLM:
             n_raw = parsed.get("coach_nudge") if isinstance(parsed.get("coach_nudge"), dict) else {}
             n_msg = _s(n_raw, "message")
             nudge = {"tone": "encourage" if n_raw.get("tone") == "encourage" else "tip", "message": n_msg} if n_msg else build_heuristic_nudge(merged_carl, interview_type, rubric, candidate_answer)
-            out: dict[str, Any] = {"interviewer_reply": reply, "should_advance": should_adv, "carl_signals": merged_carl, "coach_nudge": nudge, "reply_replaced": moved_by_limit}
-            if conv_commit is not None:
-                out["_conversation_commit"] = conv_commit
-            return out
+            return {
+                "interviewer_reply": reply, "should_advance": should_adv, "carl_signals": merged_carl, "coach_nudge": nudge,
+                "reply_replaced": moved_by_limit, "_conversation_commit": conv_commit,
+            }
         except Exception as exc:
             logger.warning("LLM generate_practice_interviewer_reply failed (%s); using fallback", type(exc).__name__)
-            if session_key:
-                await self.close_session_worker(session_key)
+            await self.close_session_worker(session_key)
             return {**_fallback(), "fallback_reason": built_in_reason(self.config, exc)}
 
     async def generate_practice_hint(

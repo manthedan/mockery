@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from mockery.practice import PracticeConfig, build_heuristic_nudge, estimate_carl_heuristic
+from mockery.practice import PracticeConfig, PracticeSession, build_heuristic_nudge, estimate_carl_heuristic
 from mockery.prompts import practice_debrief_rubric_args, practice_reply_rubric_args, practice_tone_instruction, render_prompt
 from mockery.rubrics import CARL, CODING, GENERAL, NO_STRUCTURE, SIGNAL_SLOTS, STAR, SYSTEM_DESIGN, framework_for, rubric_for
 from mockery.server import create_app
@@ -120,19 +120,19 @@ def test_star_grades_from_the_model_land_in_the_right_slots(tmp_path: Path, monk
     llm.config.provider, llm.config.api_key = "openai", "test-key"
     seen: dict[str, str] = {}
 
-    async def _fake(*, system: str, user: str, **_: object) -> str:
-        seen["system"], seen["user"] = system, user
+    async def _fake(messages: list[dict[str, str]], **_: object) -> str:
+        seen["system"], seen["user"] = messages[0]["content"], messages[-1]["content"]
         return json.dumps({
             "interviewer_reply": "Thanks. What did that change for the team?", "should_advance": False,
             "carl_signals": {"situation": "strong", "task": "partial", "action": "strong", "result": "missing"},
             "coach_nudge": {"tone": "tip", "message": "Clear actions; now close with the Result."},
         })
 
-    monkeypatch.setattr(llm, "_complete_text", _fake)
+    monkeypatch.setattr(llm, "_complete_messages", _fake)
     reply = asyncio.run(llm.generate_practice_interviewer_reply(
-        role_title="Charge Nurse", company="", interview_type="behavioral", target_level="Senior", coach_style="supportive",
+        session=PracticeSession(role_title="Charge Nurse", config=PracticeConfig(target_level="Senior", answer_framework="star")),
         current_question={"prompt": "Tell me about a time you fixed a recurring problem.", "carl_focus": ""},
-        next_question=None, recent_turns=[], candidate_answer=STAR_ANSWER, follow_up_count=0, existing_carl={}, rubric=STAR,
+        next_question=None, recent_turns=[], candidate_answer=STAR_ANSWER, follow_up_count=0, existing_carl={},
     ))
     assert reply["carl_signals"] == {"context": "strong", "action": "partial", "result": "strong", "learning": "missing"}
     assert '"situation": "strong|partial|missing", "task": "strong|partial|missing"' in seen["system"]

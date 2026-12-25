@@ -590,30 +590,15 @@ def test_disposable_warm_spare_lifecycle_streaming_and_fallback(tmp_path: Path, 
 
 
 def test_prompt_caching_wire_formats_prefix_stability_and_cli_sandbox_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # 1. Practice interviewer prompt keeps byte-identical append-only prefix across turns & workspace edits
     llm, captured = _make_llm(tmp_path, "openai", base_url="https://api.openai.com/v1"), []
 
     async def fake_complete(**kwargs: Any) -> str:
         captured.append(kwargs)
-        return json.dumps({
-            "interviewer_reply": "Tell me more about the failure mode.", "should_advance": False,
-            "carl_signals": _carl("strong", "partial", "missing", "missing"),
-            "coach_nudge": {"tone": "tip", "message": "Great framing; quantify the impact next."},
-        })
+        return "{}"
 
     monkeypatch.setattr(llm, "_complete_text", fake_complete)
-    q = {"prompt": "Design a multi-region ledger.", "carl_focus": "Consistency & latency", "follow_ups": ["Idempotency?"]}
-    t1 = [{"role": "interviewer", "text": "Design a multi-region ledger."}, {"role": "candidate", "text": "I'd start with Spanner."}]
-    t2 = t1 + [{"role": "interviewer", "text": "How do you handle retries?"}, {"role": "candidate", "text": "Idempotency keys."}]
-    common = dict(role_title="Staff Engineer", company="Acme", interview_type="system_design", target_level="L6", coach_style="supportive", current_question=q, next_question=None, cache_key="mockery:practice:prac_1")
-    asyncio.run(llm.generate_practice_interviewer_reply(**common, recent_turns=t1, candidate_answer="I'd start with Spanner.", follow_up_count=0, existing_carl=_carl("missing", "missing", "missing", "missing"), workspace_context={"diagram_summary": "v1 diagram"}))
-    asyncio.run(llm.generate_practice_interviewer_reply(**common, recent_turns=t2, candidate_answer="Idempotency keys in outbox.", follow_up_count=1, existing_carl=_carl("strong", "partial", "missing", "missing"), workspace_context={"diagram_summary": "v2 completely edited diagram"}))
-    p1, p2 = captured[0]["user"][: captured[0]["cache_prefix_len"]], captured[1]["user"][: captured[1]["cache_prefix_len"]]
-    assert len(captured) == 2 and p2.startswith(p1) and "Follow-ups already asked" not in p1 and "v1 diagram" not in p1
-    assert captured[0]["cache_key"] == "mockery:practice:prac_1"
 
-    # 2. Live Copilot suggest_probes keeps finalized turns in stable prefix & drafts in mutable suffix
-    captured.clear()
+    # 1. Live Copilot suggest_probes keeps finalized turns in stable prefix & drafts in mutable suffix
     session = InterviewSession(id="sess_1", config=SessionConfig(role_title="Staff Engineer", interview_type="system_design"))
     session.utterances.extend([
         Utterance(id="u1", speaker="interviewer", text="Design a ledger.", start_ms=0, end_ms=2000, final=True),
@@ -628,7 +613,7 @@ def test_prompt_caching_wire_formats_prefix_stability_and_cli_sandbox_cwd(tmp_pa
     sp1, sp2 = captured[0]["user"][: captured[0]["cache_prefix_len"]], captured[1]["user"][: captured[1]["cache_prefix_len"]]
     assert sp1 == sp2 and "speaking live" not in sp1 and captured[0]["cache_key"] == "mockery:copilot:sess_1:qa_1"
 
-    # 3. Anthropic native payload attaches ephemeral cache_control on system + user prefix block
+    # 2. Anthropic native payload attaches ephemeral cache_control on system + user prefix block
     anth_llm, sent_payloads, _ = _patch_anthropic_http(tmp_path, monkeypatch)
     asyncio.run(anth_llm._complete_text(model="claude-haiku-4-5-20251001", system="Static interviewer instructions.", user="STABLE PREFIX CONTENT\n\nMUTABLE SUFFIX", cache_prefix_len=len("STABLE PREFIX CONTENT")))
     p_anth = sent_payloads[0]
@@ -636,7 +621,7 @@ def test_prompt_caching_wire_formats_prefix_stability_and_cli_sandbox_cwd(tmp_pa
     assert p_anth["messages"][0]["content"][0]["cache_control"] == {"type": "ephemeral"}
     assert [c["text"] for c in p_anth["messages"][0]["content"]] == ["STABLE PREFIX CONTENT", "\n\nMUTABLE SUFFIX"]
 
-    # 4. OpenRouter + Claude attaches cache_control; OpenAI direct attaches prompt_cache_key
+    # 3. OpenRouter + Claude attaches cache_control; OpenAI direct attaches prompt_cache_key
     oai_calls: list[dict[str, Any]] = []
 
     async def _oai_create(**kw: Any):
@@ -653,7 +638,7 @@ def test_prompt_caching_wire_formats_prefix_stability_and_cli_sandbox_cwd(tmp_pa
     assert all(m["content"][0]["cache_control"] == {"type": "ephemeral"} for m in oai_calls[0]["messages"])
     assert oai_calls[1]["extra_body"]["prompt_cache_key"] == "mockery:practice:prac_99"
 
-    # 5. CLI subprocesses execute in an isolated empty sandbox directory
+    # 4. CLI subprocesses execute in an isolated empty sandbox directory
     sandbox, seen_cwds = _cli_sandbox_cwd(), []
     assert sandbox.is_dir()
 

@@ -15,6 +15,7 @@ from evals.metrics import TARGET_TO_PROMPT_NAME, build_user_prompt_for_example, 
 from evals.optimize_gepa import _sanitize_error_message, build_prompt_diff, compute_max_tokens, evaluate_candidate_on_examples, main as gepa_cli_main, make_cli_reflection_lm, make_cli_task_runner, parse_cli_transport, preflight_gepa_dependencies, resolve_task_endpoint_and_key
 from mockery.llm import InterviewCopilotLLM, LLMRuntimeConfig
 from mockery.models import InterviewSession, QAGroup, SessionConfig, Utterance
+from mockery.practice import PracticeConfig, PracticeSession
 from mockery.prompts import PROMPT_REGISTRY, calibration_rubric_for, find_missing_placeholders, get_prompt_spec, list_prompts, practice_reply_rubric_args, practice_tone_instruction, probe_guidance_for, render_prompt, render_prompt_template, triage_diarize_rules, validate_prompt_template
 from mockery.rubrics import SYSTEM_DESIGN
 
@@ -90,6 +91,10 @@ def test_llm_runtime_prompt_parity_all_12_prompts(tmp_path: Path, monkeypatch: p
         return "{}"
     monkeypatch.setattr(llm, "_complete_text", fake_complete_text)
 
+    async def fake_complete_messages(messages: list[dict[str, str]], **_kw: Any) -> str:
+        return await fake_complete_text(system=messages[0]["content"], user=messages[-1]["content"])
+    monkeypatch.setattr(llm, "_complete_messages", fake_complete_messages)
+
     session = InterviewSession(config=SessionConfig(role_title="Senior Engineer", interview_type="system_design"))
     utts = [Utterance(id=f"utt_{i}", speaker=("interviewer" if i % 2 == 0 else "candidate"), text=f"Turn {i} text.", start_ms=i * 2000, end_ms=(i + 1) * 2000, final=True) for i in range(6)]
     session.utterances.extend(utts)
@@ -106,7 +111,7 @@ def test_llm_runtime_prompt_parity_all_12_prompts(tmp_path: Path, monkeypatch: p
         await llm.generate_calibration_report(session)
         await llm.generate_practice_plan(role_title="Senior Engineer", company="Acme", interview_type="system_design", target_level="Senior (L5)", question_source="mixed", question_count=1, bank_candidates=[{"id": "sd_1", "title": "URL Shortener", "prompt": "Design a URL shortener."}], jd_text="Build low-latency distributed systems.")
         await llm.generate_practice_plan(role_title="Senior Engineer", company="Acme", interview_type="behavioral", target_level="Senior (L5)", question_source="resume_jd_tailored", question_count=2, bank_candidates=[], redacted_resume="Led migration of billing pipeline.", jd_text="Own high-reliability backend services.")
-        await llm.generate_practice_interviewer_reply(role_title="Senior Engineer", company="Acme", interview_type="system_design", target_level="Senior (L5)", coach_style="supportive", current_question={"prompt": "Design a cache", "follow_ups": []}, next_question=None, recent_turns=[], candidate_answer="Client hits cache then DB.", follow_up_count=0, existing_carl={"context": "missing", "action": "missing", "result": "missing", "learning": "missing"})
+        await llm.generate_practice_interviewer_reply(session=PracticeSession(role_title="Senior Engineer", company="Acme", config=PracticeConfig(interview_type="system_design", target_level="Senior (L5)")), current_question={"prompt": "Design a cache", "follow_ups": []}, next_question=None, recent_turns=[], candidate_answer="Client hits cache then DB.", follow_up_count=0, existing_carl={"context": "missing", "action": "missing", "result": "missing", "learning": "missing"})
         await llm.generate_practice_hint(interview_type="coding", target_level="Senior (L5)", current_question={"prompt": "Two sum"}, recent_turns=[])
         await llm.generate_practice_debrief(role_title="Senior Engineer", company="Acme", interview_type="behavioral", target_level="Senior (L5)", questions=[{"id": "q1", "title": "Ownership", "prompt": "Tell me about a time..."}], turns=[{"role": "candidate", "question_id": "q1", "text": "I owned the rollout."}])
         await llm.evaluate_practice_retry(role_title="Senior Engineer", target_level="Senior (L5)", drill_focus="Result", drill_prompt="Quantify the result in 45s", original_answer="I shipped it.", retry_answer="Latency dropped by 40%.")
